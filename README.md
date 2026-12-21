@@ -1,0 +1,58 @@
+# KeepWork CloudOps Agent
+
+面向腾讯云雄一、雄二、火山引擎和七牛云的协作式运营智能体。规则负责发现问题，AI 根据脱敏证据解释原因，人员通过钉钉按职责审批。故障恢复后，系统会生成可回放的技能和文档更新。
+
+**交付状态**　源码、离线演示和部署配置。默认关闭云端轮询、钉钉、变更执行和自动提交 PR。安装依赖之后，演示在临时目录中运行，无需密钥或外部服务。
+
+## 五分钟验证
+
+在仓库根目录使用 Python 3.12。以下为 Windows PowerShell 命令。Linux 使用 `.venv/bin/python`。
+
+```powershell
+py -3.12 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.lock
+.venv/Scripts/python.exe -m cloudops demo
+.venv/Scripts/python.exe -m pytest -q --cov=cloudops
+```
+
+演示会模拟同一脚本两次返回 HTTP 200 且正文为空。预期只产生一个事件，显示 `×2`。模拟审批与执行后，复测返回有效内容，事件恢复，最后出现 `rsi_review` 和三份草案文件名。临时目录在演示结束后自动清理。
+
+| 模块 | 触发依据 | 典型结果 |
+| --- | --- | --- |
+| 服务健康 | HTTP、Keep、Prometheus、腾讯云实例 | 合并告警、AI 辅助诊断、恢复复测 |
+| 成本管理 | 余额、当月消费、上期快照 | 低余额、阈值和月度变化提醒 |
+| 资源生命周期 | 实例清单、导入的证书和域名 | 到期倒计时 |
+| 安全管理 | 审计摘要和安全事件 | 异常登录、未审批提权、风险跟进 |
+| 资源优化 | 14 天利用率、峰值、P95、冗余复核 | 7 天线性预测、降配复核建议 |
+| RSI | 已恢复事件与正常、异常样本 | 复盘、技能、回放测试与审核 PR |
+
+## 运行路径
+
+```mermaid
+flowchart LR
+  A[云接口/监控/审计摘要] --> B[定时采集与规则]
+  B --> C[(SQLite 事件与审计)]
+  C --> D[只读 AI 诊断]
+  D --> E[钉钉通知与审批]
+  E --> F{角色与双层预算}
+  F --> G[已有受控执行器]
+  F --> H[独立白名单]
+  G --> I[复测及结果核验]
+  H --> I
+  I --> J[RSI 回放与 PR]
+  J --> K[审核发布与第二大脑交接]
+```
+
+- [平台接入与数据格式](docs/integrations.md) 列出各平台支持项、数据时效与缺口。
+- [运维手册](docs/operations.md) 说明启动、钉钉指令、权限、预算、停用和回滚。
+- [RSI、审核与第二大脑](docs/rsi.md) 说明模板、回放、发布和知识交接。
+- [测试与交付记录](docs/verification.md) 区分本地验证和待联调项。
+
+## 项目结构与扩展
+
+- `cloudops/providers` 将真实服务响应转为统一观测，`agents` 计算规则并更新事件。
+- `integrations` 包含钉钉 Stream、通知、模型和执行适配器。FastAPI 仅暴露健康检查，聊天命令通过钉钉应用接收。
+- `policies` 校验账号和角色，`workflows` 以 SQLite 写事务预留预算并抢占执行权。
+- `cloudops/rsi` 生成审阅材料，`skills` 保存随版本生效的操作手册，`tests/replays` 保存回放样本。
+
+新增云厂商时在 providers 新增 read 实现并注册到 loader，凭据通过环境变量注入。在 tests 增加模拟响应、错误和单位换算用例。新增写操作必须先确定可执行对象、报价、复测、失败核对及回退方法，再注册专用处理器。禁止接入任意命令执行入口。

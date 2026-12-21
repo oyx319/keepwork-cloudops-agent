@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!requirements.lock
+!config.example.json
+!cloudops/
+!cloudops/**
+!skills/
+!skills/**
+**/__pycache__/
+**/*.pyc

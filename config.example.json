@@ -1,0 +1,175 @@
+{
+  "runtime": "runtime",
+  "monitor": false,
+  "live_actions": false,
+  "dingtalk": false,
+  "publish_pr": false,
+  "ttl": 1800,
+  "corp": "replace-me",
+  "users": {
+    "example-admin": {
+      "role": "admin"
+    },
+    "example-ops": {
+      "role": "ops",
+      "accounts": [
+        "xiong1",
+        "xiong2",
+        "volc",
+        "qiniu"
+      ]
+    },
+    "example-finance": {
+      "role": "finance",
+      "accounts": [
+        "xiong1",
+        "xiong2",
+        "volc",
+        "qiniu"
+      ]
+    },
+    "example-viewer": {
+      "role": "viewer",
+      "accounts": [
+        "qiniu"
+      ]
+    }
+  },
+  "rules": {
+    "min_balance": 10000,
+    "bill_limit": 100000,
+    "growth": 0.3,
+    "expiry_days": 30
+  },
+  "budget": {
+    "monthly": null,
+    "accounts": {
+      "xiong1": {
+        "single": null,
+        "monthly": null
+      },
+      "xiong2": {
+        "single": null,
+        "monthly": null
+      },
+      "volc": {
+        "single": null,
+        "monthly": null
+      },
+      "qiniu": {
+        "single": null,
+        "monthly": null
+      }
+    }
+  },
+  "accounts": {
+    "xiong1": {
+      "ak": "TX1_AK",
+      "sk": "TX1_SK",
+      "env": "prod",
+      "provider": "tencent",
+      "region": "ap-guangzhou",
+      "sources": {
+        "balance": {
+          "type": "balance",
+          "every": 3600
+        },
+        "bill": {
+          "type": "bill",
+          "every": 21600
+        },
+        "instances": {
+          "type": "instances",
+          "every": 3600
+        }
+      }
+    },
+    "xiong2": {
+      "ak": "TX2_AK",
+      "sk": "TX2_SK",
+      "env": "prod",
+      "provider": "tencent",
+      "region": "ap-guangzhou",
+      "sources": {
+        "balance": {
+          "type": "balance",
+          "every": 3600
+        },
+        "bill": {
+          "type": "bill",
+          "every": 21600
+        },
+        "instances": {
+          "type": "instances",
+          "every": 3600
+        }
+      }
+    },
+    "volc": {
+      "ak": "VOLC_AK",
+      "sk": "VOLC_SK",
+      "env": "prod",
+      "provider": "volc",
+      "region": "cn-beijing",
+      "sources": {
+        "balance": {
+          "type": "balance",
+          "every": 3600
+        },
+        "bill": {
+          "type": "bill",
+          "every": 21600
+        },
+        "instances": {
+          "type": "instances",
+          "every": 3600
+        }
+      }
+    },
+    "qiniu": {
+      "ak": "QINIU_AK",
+      "sk": "QINIU_SK",
+      "env": "prod",
+      "provider": "qiniu",
+      "write_ak": "QINIU_REFRESH_AK",
+      "write_sk": "QINIU_REFRESH_SK",
+      "domains": [
+        "edge.example.invalid"
+      ],
+      "sources": {
+        "balance": {
+          "type": "balance",
+          "every": 3600
+        },
+        "bill": {
+          "type": "bill",
+          "every": 21600
+        },
+        "traffic": {
+          "type": "traffic",
+          "every": 14400
+        },
+        "script": {
+          "type": "http",
+          "url": "https://edge.example.invalid/app.js",
+          "resource": "app.js",
+          "every": 180
+        }
+      }
+    }
+  },
+  "allow": {
+    "app.js": {
+      "account": "qiniu",
+      "env": "prod",
+      "rule": "http",
+      "route": "qiniu_refresh",
+      "once_fen": 0,
+      "monthly_fen": 0,
+      "target": {
+        "url": "https://edge.example.invalid/app.js",
+        "origin": "https://origin.example.invalid/app.js"
+      }
+    }
+  }
+}

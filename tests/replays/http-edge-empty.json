@@ -1,0 +1,26 @@
+[
+  {
+    "data": {
+      "checks": [
+        {
+          "resource": "app.js",
+          "bytes": 0,
+          "status": 200
+        }
+      ]
+    },
+    "expected": true
+  },
+  {
+    "data": {
+      "checks": [
+        {
+          "resource": "app.js",
+          "bytes": 100,
+          "status": 200
+        }
+      ]
+    },
+    "expected": false
+  }
+]
