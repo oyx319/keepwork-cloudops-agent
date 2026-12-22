@@ -1,0 +1,39 @@
+name: keepwork-cloudops-preview
+x-runtime: &runtime
+  image: ${CLOUDOPS_IMAGE:-keepwork-cloudops-agent:preview}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  pull_policy: never
+services:
+  collector:
+    <<: *runtime
+    command: ["python","-m","uvicorn","pc.accounts:app","--host","0.0.0.0","--port","8091","--no-access-log","--log-level","critical"]
+    volumes: ["collector-data:/app/runtime"]
+    healthcheck:
+      test: ["CMD","python","-c","import httpx; httpx.get('http://127.0.0.1:8091/console/accounts',headers={'X-CloudOps':'local'},trust_env=False).raise_for_status()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  cloudops:
+    <<: *runtime
+    command: ["python","-m","uvicorn","pc.web:app","--host","0.0.0.0","--port","8080","--no-access-log"]
+    environment:
+      CLOUDOPS_CONFIG: /app/pc.example.json
+      CLOUDOPS_MODEL_DNS: ${CLOUDOPS_MODEL_DNS:-public}
+    depends_on:
+      collector:
+        condition: service_healthy
+    volumes: ["runtime:/app/runtime"]
+    ports: ["127.0.0.1:${CLOUDOPS_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD","python","-c","from urllib.request import urlopen; import json; assert json.load(urlopen('http://127.0.0.1:8080/healthz',timeout=4))['status']=='ok'"]
+      start_period: 35s
+      interval: 10s
+      timeout: 6s
+      retries: 4
+volumes:
+  collector-data:
+  runtime:

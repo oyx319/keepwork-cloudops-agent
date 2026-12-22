@@ -1,0 +1,185 @@
+"""Boot the release image without any host mount, outside network, key or host port."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+
+def inside():
+    import httpx
+
+    assert os.getuid() == 10001
+    assert not Path("config.local.json").exists()
+    assert not Path("runtime/identities").exists()
+    assert not list(Path("pc").glob("test*.py"))
+    assert all(not k.startswith(("DING_", "OPENAI_", "TCLOUD_")) for k in os.environ)
+    base = "http://127.0.0.1:8080"
+    with httpx.Client(base_url=base, timeout=8, trust_env=False) as client:
+        for _ in range(80):
+            try:
+                response = client.get("/healthz")
+                if response.status_code == 200:
+                    break
+            except httpx.TransportError:
+                pass
+            time.sleep(1)
+        else:
+            raise RuntimeError("local worker never became healthy")
+        assert response.json()["status"] == "ok" and response.json()["monitoring"]
+        assert client.get("/console/accounts").status_code == 403
+        assert client.post("/console/learning/verify").status_code == 403
+        assert (
+            client.post(
+                "/console/models/save",
+                headers={"X-CloudOps": "local", "Origin": "https://wrong.invalid"},
+                json={},
+            ).status_code
+            == 403
+        )
+        client.headers.update({"X-CloudOps": "local", "Origin": base})
+        assert client.get("/").status_code == 200
+        for js in ["app", "accounts", "operations", "links", "models", "learning", "cost", "tx"]:
+            assert client.get("/ui/" + js + ".js").status_code == 200
+        for _ in range(20):
+            sample = client.get("/console/accounts")
+            if sample.status_code == 200:
+                break
+            time.sleep(1)
+        rows = sample.raise_for_status().json()["accounts"]
+        assert len(rows) == 4 and all(r["source"] == "none" and not r["results"] for r in rows)
+        data = client.get("/console/costs").raise_for_status().json()
+        assert len(data["months"]) == 7 and not any(r["enabled"] for r in data["accounts"].values())
+        links = client.get("/console/links").raise_for_status().json()
+        assert (
+            links["ding"]["mode"] == "local"
+            and not links["ai"]["active"]
+            and not links["ai"]["profiles"]
+        )
+        assert client.post("/console/advice", json={"scope": "all"}).status_code == 409
+        record = {
+            "id": "",
+            "base": "https://gateway.example.com/v1",
+            "label": "Example",
+            "protocol": "chat",
+            "timeout": 10,
+            "tokens": 400,
+            "model": "fixture",
+            "key": "",
+        }
+        saved = (
+            client.post("/console/models/save", json={"profile": record, "version": 0})
+            .raise_for_status()
+            .json()
+        )
+        assert (
+            client.post(
+                "/console/models/activate", json={"id": saved["id"], "version": 1}
+            ).status_code
+            == 409
+        )
+        assert client.post(
+            "/console/models/delete", json={"id": saved["id"], "version": 1}
+        ).is_success
+        for role in ("admin", "ops", "viewer", "finance"):
+            check = (
+                client.post("/console/stream/replay", json={"role": role, "scenario": "重复回调"})
+                .raise_for_status()
+                .json()
+            )
+            assert check["acks"] == 2 and check["sent"] is False
+            assert check["local_changes"] == int(role in ("ops", "admin"))
+        test = client.post("/console/learning/verify").raise_for_status().json()
+        assert test["passed"] and len(test["details"]) == 10
+        packet = client.get("/console/learning/packet").raise_for_status().json()
+        assert "checks" in packet and sum(packet["checks"].values()) >= 28
+        assert not client.get("/console/work").raise_for_status().json()["cases"]
+        print("Isolated PC console, collector, external settings, Stream and RSI passed.")
+
+
+def smoke(image):
+    if not image.startswith("keepwork-cloudops-agent:"):
+        raise ValueError("unexpected tag")
+    name = "cloudops-check-" + uuid.uuid4().hex[:10]
+
+    def docker(*args, **kw):
+        return subprocess.run(["docker", *args], check=True, **kw)
+
+    common = [
+        "run",
+        "-d",
+        "--network",
+        name,
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges:true",
+        "--tmpfs",
+        "/tmp:rw,mode=1777",
+        "--tmpfs",
+        "/app/runtime:rw,uid=10001,gid=10001,mode=0700",
+    ]
+    containers = []
+    docker("network", "create", "--internal", name, stdout=subprocess.DEVNULL)
+    try:
+        for kind, module, port in [("collector", "accounts", "8091"), ("console", "web", "8080")]:
+            args = [
+                *common,
+                "--network-alias",
+                kind,
+                "--name",
+                name + "-" + kind,
+                "--env",
+                "CLOUDOPS_CONFIG=/app/pc.example.json",
+                image,
+                "python",
+                "-m",
+                "uvicorn",
+                "pc." + module + ":app",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                port,
+                "--no-access-log",
+            ]
+            result = docker(*args, stdout=subprocess.PIPE)
+            containers.append(result.stdout.strip().decode("ascii"))
+        data = json.loads(docker("inspect", *containers, stdout=subprocess.PIPE).stdout)
+        assert all(
+            not row["HostConfig"]["PortBindings"]
+            and not any(m["Type"] == "bind" for m in row["Mounts"])
+            for row in data
+        )
+        docker(
+            "exec",
+            "-i",
+            containers[-1],
+            "python",
+            "-",
+            "--inside",
+            input=Path(__file__).read_bytes(),
+            timeout=130,
+        )
+    except Exception:
+        for identity in containers:
+            subprocess.run(["docker", "logs", "--tail", "18", identity], check=False)
+        raise
+    finally:
+        for identity in containers:
+            subprocess.run(
+                ["docker", "container", "rm", "--force", identity],
+                check=False,
+                stdout=subprocess.DEVNULL,
+            )
+        docker("network", "rm", name, stdout=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Run smoke tests with Python assertions enabled")
+    if sys.argv[1] == "--inside":
+        inside()
+    else:
+        smoke(sys.argv[1])

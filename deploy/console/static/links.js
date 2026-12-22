@@ -1,0 +1,231 @@
+import { accountKeys } from "./operations.js";
+import { modelUI } from "./models.js";
+import { clouds, skillNames } from "./data.js";
+
+const roleLabels = {
+  admin: "管理员",
+  ops: "运维",
+  finance: "财务",
+  viewer: "观察员",
+};
+const options = (arr, val, label) =>
+  arr
+    .map(
+      (k) =>
+        `<option value="${k}" ${val === k ? "selected" : ""}>${label(k)}</option>`,
+    )
+    .join("");
+export function integrations(
+  {
+    esc,
+    icon,
+    api,
+    card,
+    section,
+    btn,
+    pill,
+    time,
+    render,
+    open,
+    drawer,
+    toast,
+    soft,
+    fields,
+  },
+  work,
+) {
+  let status,
+    offline = false,
+    role = "ops",
+    scenario = "风险",
+    answer,
+    advice,
+    loading = false,
+    scope = "all",
+    seq = 0,
+    activeRequest = 0;
+  const button = (label, act, id = "", cls = "btn") =>
+    btn(label, "links-" + act, id, cls);
+  const models = modelUI(
+    { esc, icon, open, drawer, toast, soft, card, btn, pill, time },
+    () => status.ai,
+    async () => {
+      advice = null;
+      await load();
+      render();
+    },
+  );
+  async function load() {
+    const tick = ++seq;
+    try {
+      const data = await api("/console/links");
+      if (seq !== tick) return false;
+      const changed =
+        offline || JSON.stringify(data) !== JSON.stringify(status);
+      if (status && data.ai.version !== status.ai.version) advice = null;
+      status = data;
+      offline = false;
+      return changed;
+    } catch {
+      if (seq !== tick) return false;
+      const c = !offline;
+      offline = true;
+      return c;
+    }
+  }
+  async function post(path, payload) {
+    const res = await fetch("/console/" + path, {
+      method: "POST",
+      headers: { "X-CloudOps": "local", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(105000),
+    });
+    if (!res.ok) throw Error(String(res.status));
+    return res.json();
+  }
+  function details(result) {
+    const { facts, tips, text, ok, model, rules, at, error, cached } = result;
+    const factsHTML = fields(
+      Object.fromEntries(
+        Object.entries(facts).map(([k, v]) => [
+          esc(k),
+          esc(
+            typeof v === "object"
+              ? Object.entries(v)
+                  .map(([key, val]) => key + " " + val)
+                  .join(" · ") || "未触发"
+              : typeof v === "boolean"
+                ? v
+                  ? "是"
+                  : "否"
+                : v,
+          ),
+        ]),
+      ),
+    );
+    return `<div class="stack">
+    <div class="line">${pill(ok ? "模型建议" : "规则建议", ok ? "blue" : "orange")}<small>${ok ? esc(model) + " · " : ""}${time(at)}${cached ? " · 缓存" : ""}</small></div>
+    ${ok ? `<div class="link-text">${esc(text)}</div>` : soft("没有生成模型建议", esc(error) + "，请按下方规则核查。")}
+    <h3>采样依据</h3>${factsHTML}
+    <h3>规则核对清单</h3><div class="link-tips">${tips.map((s) => `<p>${icon("circle-check")}<span>${esc(s)}</span></p>`).join("")}</div>
+    <small>${rules.map((k) => esc(skillNames[k] || k)).join(" · ")}。仅供参考，不授予审批权限。</small></div>`;
+  }
+  function view() {
+    if (!status || offline)
+      return section(
+        offline ? "集成服务暂不可用，请重试。" : "正在读取集成状态…",
+      );
+    const { ai, ding } = status;
+    const live = ding.mode === "subscribed";
+    const mode =
+      ai.mode === "off"
+        ? "仅规则"
+        : esc(ai.profiles.find((m) => m.id === ai.active)?.label || "外部模型");
+    const generated = advice
+      ? details(advice)
+      : soft(
+          "建议生成范围",
+          "按当前可用的风险类别、计数和账单覆盖情况生成。单项核查可在资源详情中发起。",
+        );
+    const panel = card(
+      "AI 运营助手",
+      section(`<div class="line"><div><h3>${esc(ai.model || "模型未配置")}</h3><small>${mode} · 仅按需调用</small></div>
+     ${pill(ai.ready ? (ai.last?.error ? "上次请求失败" : "已启用") : "未启用", ai.ready && !ai.last?.error ? "green" : "orange")}</div>
+     <p class="link-caption">${ai.ready ? "生成建议会调用已启用的外部模型。" : "请在下方配置外部模型，目前只展示规则。"}模型输入仅含结构化统计与核查规则，排除资源名、原始日志、账单金额和密钥。</p>
+     <div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...accountKeys], scope, (k) => (k === "all" ? "全部云账号" : clouds[accountKeys.indexOf(k)].label))}</select>${button(icon("sparkles") + (loading ? "正在分析…" : "生成巡检简报"), "brief", "", "btn primary")}</div>
+     ${loading ? '<div class="link-wait">核对本期数据，整理处置顺序…</div>' : generated}`),
+      icon("brain-circuit"),
+    );
+    const simulator = card(
+      "钉钉机器人",
+      section(`<div class="line"><div><h3>Stream 角色回放</h3><small>真实发送${live ? "已启用" : "已关闭"}</small></div>${pill(live ? "已订阅" : ding.mode === "stopped" ? "连接中断" : "仅本地回放", live ? "green" : "blue")}</div>
+      <p class="link-caption">使用模拟企业、账号与金额，通过 Stream SDK 解析回调。回放不会访问通讯录、发送消息或更改真实记录。</p>
+      <div class="tools links-controls"><select class="input" aria-label="回放身份" id="stream-role">${options(ding.roles, role, (k) => roleLabels[k])}</select>
+      <select class="input" aria-label="消息场景" id="stream-scenario">${options(ding.scenarios, scenario, (k) => esc(k))}</select>${button(icon("play") + "本地回放", "stream")}</div>
+      ${answer ? `<div class="test-chat"><small>模拟发送人 · ${roleLabels[answer.role]}</small><p>${esc(answer.scenario)}</p><small>机器人答复</small><div class="link-text">${esc(answer.reply)}</div><small>Stream 回执 ${answer.acks} 次 · 已发送 0 条 · 模拟跟进 ${answer.local_changes} 次</small></div>` : soft("模拟权限", "观察员查询基础状态，运维处理授权范围的风险，财务查看账单，管理员跨账号查询。群聊隐藏详情，过期或重复消息不会重复执行。")}`),
+      icon("messages-square"),
+    );
+    return (
+      `<div class="op-grid links-grid">${panel}${simulator}</div>` +
+      models.view()
+    );
+  }
+  async function action(k, id) {
+    if (k.startsWith("model-")) return models.action(k.slice(6), id);
+    if (k === "stream") {
+      answer = await post("stream/replay", { role, scenario });
+      render();
+      return;
+    }
+    if (loading) return toast("当前分析尚未完成，请稍候");
+    const single = k === "resource";
+    const inline = k === "brief";
+    const token = ++activeRequest;
+    loading = true;
+    if (inline) render();
+    else
+      open(
+        single ? "AI 资源核查" : "AI 巡检简报",
+        `<div class="link-wait" data-request="${token}">正在分析脱敏统计，云端保持只读…</div>`,
+      );
+    try {
+      const result = await post(
+        "advice",
+        single ? { ref: id } : { scope: inline ? scope : id || "all" },
+      );
+      if (inline) {
+        advice = result;
+      } else if (
+        drawer.open &&
+        drawer.querySelector('[data-request="' + token + '"]')
+      )
+        open(
+          single ? "AI 资源核查" : "AI 巡检简报",
+          details(result) + (single ? btn("返回资源", "work-case", id) : ""),
+        );
+      await load();
+    } catch (e) {
+      const msg =
+        e.message === "429"
+          ? "请求较频繁，请稍后再试。"
+          : e.message === "409"
+            ? "当前范围缺少有效数据，或账号已暂停。"
+            : "暂时无法生成建议，请检查模型和采集服务。";
+      if (
+        !inline &&
+        drawer.open &&
+        drawer.querySelector('[data-request="' + token + '"]')
+      )
+        open("AI 运营助手", soft("分析未完成", msg));
+      else toast(msg);
+    } finally {
+      loading = false;
+      if (inline) render();
+    }
+  }
+  document.addEventListener("change", (e) => {
+    const { id, value } = e.target;
+    if (id === "brief-scope") {
+      scope = value;
+      advice = null;
+      render();
+    }
+    if (id === "stream-role" || id === "stream-scenario") {
+      if (id === "stream-role") role = value;
+      else scenario = value;
+      answer = null;
+      render();
+    }
+  });
+  work.plugins("detail", (a) =>
+    button(icon("sparkles") + "AI 核查建议", "resource", a.id),
+  );
+  const shortcut = (idx) =>
+    button(
+      icon("sparkles") + "巡检简报",
+      "overview",
+      accountKeys[idx] || "all",
+      "btn primary",
+    );
+  return { load, view, action, shortcut };
+}

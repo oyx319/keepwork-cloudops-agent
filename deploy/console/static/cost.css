@@ -1,0 +1,479 @@
+#cost-live {
+  --fg: #34435b;
+  --sub: #74839c;
+}
+.costname .mobile-account {
+  display: none;
+}
+.costnotes th:first-child,
+.costnotes td:first-child {
+  position: sticky;
+  left: 0;
+  background: #fafbfd;
+  box-shadow: 1px 0 #edf1f7;
+}
+.budgetrow .line {
+  flex-wrap: wrap;
+}
+.budgetrow b {
+  overflow-wrap: anywhere;
+}
+.scope small {
+  max-width: 57%;
+  text-align: right;
+}
+@media (max-width: 1150px) {
+  #cost-rows .peritem :is(td, th):nth-child(3),
+  #cost-rows .peraccount :is(td, th):nth-child(2) {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  #cost-rows .peritem :is(td, th):nth-child(2),
+  #cost-rows .comparing :is(td, th):nth-last-child(5) {
+    display: none;
+  }
+  #cost-rows .mobile-account {
+    display: block;
+  }
+  #cost-rows .costname {
+    max-width: 145px;
+    min-width: 80px;
+  }
+  #cost-live .spotlight > div {
+    flex-basis: 100%;
+  }
+  #cost-live .spotlight > div b:first-of-type {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 565px) {
+  #cost-rows .comparing :is(td, th):nth-last-child(2),
+  #cost-rows .comparing :is(td, th):nth-last-child(3) {
+    display: none;
+  }
+  #cost-rows .costtable :is(td, th) {
+    padding: 11px 5px;
+    font-size: 11px;
+  }
+  #cost-rows .costtable :is(td, th):first-child {
+    padding-left: 12px;
+  }
+  #cost-rows .costtable :is(td, th):last-child {
+    padding-right: 12px;
+  }
+  #cost-rows .costname {
+    font-size: 12px;
+    min-width: 70px;
+  }
+}
+#cost-live .cstats {
+  margin: 16px 0 18px;
+  gap: 14px;
+}
+#cost-live .metric {
+  padding: 16px 18px;
+}
+#cost-live .metric strong {
+  font-size: clamp(20px, 1.7vw, 28px);
+  margin: 10px 0 6px;
+}
+#cost-live .metric small {
+  font-size: 12px;
+  min-height: 20px;
+}
+.ctools,
+.ctools .tick,
+.cfilters,
+.costpager,
+.spotlight,
+.clegend,
+.costline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#cost-live .ctools {
+  margin-top: -7px;
+}
+#cost-live .ctools .btn {
+  height: 36px;
+}
+.cgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.47fr) minmax(340px, 1fr);
+  gap: 18px;
+}
+.cgrid .card {
+  display: flex;
+  flex-direction: column;
+}
+.cgrid .cardtitle {
+  padding: 18px 21px 12px;
+  min-height: 60px;
+}
+.clegend {
+  margin: 0 21px;
+  font-size: 12px;
+  color: #64748d;
+  gap: 7px 15px;
+}
+.cdot {
+  display: inline-block;
+  margin-right: 6px;
+  border-radius: 3px;
+  width: 9px;
+  height: 9px;
+  vertical-align: 1px;
+}
+.costplot {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin: 24px 16px 4px;
+  min-height: 202px;
+  background: repeating-linear-gradient(
+      0deg,
+      #edf1f7 0px,
+      #edf1f7 1px,
+      transparent 1px,
+      transparent 25%
+    )
+    center top 26px/100% calc(100% - 56px) no-repeat;
+}
+.mbar {
+  position: relative;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 0;
+}
+.mbar:hover,
+.mbar.chosen {
+  background: #396dff0d;
+}
+.mbar.chosen .mlabel,
+.mbar.chosen .mcap {
+  color: #2858e8;
+  font-weight: 650;
+}
+.mcap,
+.mlabel {
+  font-size: 12px;
+  color: #63728b;
+  font-weight: 500;
+}
+.mcap {
+  font-family: "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.mstack {
+  position: absolute;
+  top: 26px;
+  bottom: 29px;
+  width: 57%;
+  max-width: 54px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+.mstack i {
+  display: block;
+  box-shadow: 0 -1px #fff;
+  min-height: 0;
+}
+.mstack i:last-child {
+  border-radius: 5px 5px 0 0;
+}
+.budgetlist {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0 21px;
+  gap: 7px;
+}
+.budgetrow span {
+  font-size: 13px;
+  color: #40506b;
+  font-weight: 550;
+}
+.budgetrow .line {
+  gap: 6px;
+}
+.budgetrow .barline,
+.costline .barline {
+  flex: 1;
+  margin: 0;
+  height: 6px;
+}
+.budgetrow b {
+  font-size: 11px;
+  min-width: 46px;
+  text-align: right;
+}
+.cfoot {
+  margin: 13px 21px 16px;
+  color: #7c8ba4;
+  font-size: 12px;
+}
+.spotlight {
+  padding: 0 21px 14px;
+  gap: 12px;
+}
+.spotlight > div {
+  flex: 1;
+  background: #f7f9fd;
+  padding: 10px 13px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-width: 290px;
+}
+.spotlight > div b:first-of-type {
+  max-width: 38%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.spotlight > div b:last-child {
+  margin-left: auto;
+}
+.spotlight span {
+  display: flex;
+}
+.cfilters {
+  padding: 0 21px 15px;
+  gap: 9px;
+}
+.cfilters input.input {
+  width: 190px;
+  height: 35px;
+  margin-left: auto;
+  font-size: 13px;
+}
+.cfilters .select {
+  max-width: 250px;
+  overflow: hidden;
+}
+.costtable th,
+.costtable td {
+  padding: 13px 10px;
+  text-align: right;
+  font-size: 12.5px;
+}
+.costtable th:first-child,
+.costtable td:first-child {
+  padding-left: 21px;
+  text-align: left;
+}
+.costtable td:last-child,
+.costtable th:last-child {
+  padding-right: 21px;
+}
+.costtable td b {
+  font-weight: 600;
+  color: #263953;
+}
+.costname {
+  display: block;
+  max-width: 200px;
+  min-width: 90px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 13px;
+  text-align: left;
+}
+.costname small {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.histbars.mini {
+  justify-content: flex-end;
+  height: 26px;
+  gap: 3px;
+}
+.mini span {
+  width: 6px;
+  border-radius: 2px 2px 0 0;
+}
+.costpager {
+  justify-content: space-between;
+  padding: 13px 21px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.costpager button.btn {
+  min-height: 28px;
+  padding: 0 6px;
+}
+.costnotes summary {
+  cursor: pointer;
+  padding: 16px 21px;
+  font-size: 14px;
+  font-weight: 560;
+}
+.costwarn {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #fff4df;
+  color: #915114;
+}
+.costline {
+  margin-top: 10px;
+  gap: 9px;
+  font-size: 12px;
+}
+.costline b {
+  min-width: 95px;
+  text-align: right;
+}
+#limits .field {
+  margin: 11px 0;
+}
+#limits .input {
+  padding: 8px 12px;
+}
+#limit-readout {
+  margin: 14px 0;
+}
+#limit-err {
+  margin: 6px 0;
+}
+@media (max-width: 1340px) {
+  #cost-live .metric {
+    padding: 14px;
+  }
+  #cost-live .cstats {
+    gap: 10px;
+  }
+  .costtable td,
+  .costtable th {
+    padding: 11px 7px;
+    font-size: 12px;
+  }
+  .costname {
+    max-width: 152px;
+  }
+  .cgrid {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1.3fr) minmax(335px, 1fr);
+  }
+  .budgetlist {
+    margin: 0 17px;
+  }
+  .cgrid .cardtitle,
+  .cfoot {
+    padding-inline: 16px;
+  }
+  .cfoot {
+    margin-inline: 0;
+  }
+  .spotlight > div {
+    flex-wrap: wrap;
+  }
+  .mcap {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1120px) {
+  #cost-live .metric strong {
+    font-size: 19px;
+  }
+  #cost-live .metric small {
+    font-size: 11px;
+  }
+  .cgrid {
+    grid-template-columns: minmax(0, 1.27fr) minmax(306px, 1fr);
+  }
+  .mcap {
+    font-size: 10px;
+  }
+  .budgetrow small {
+    font-size: 11px;
+  }
+  .costplot {
+    margin-inline: 9px;
+  }
+}
+@media (max-width: 830px) {
+  .cgrid {
+    grid-template-columns: 1fr;
+  }
+  .cfilters input.input {
+    width: 100%;
+  }
+  .ctools,
+  .ctools .tick {
+    gap: 9px;
+  }
+  .mcap {
+    font-size: 11px;
+  }
+  .costplot {
+    height: 230px;
+    flex: none;
+  }
+  .spotlight > div {
+    min-width: 220px;
+  }
+  .cfilters,
+  .spotlight {
+    padding-inline: 14px;
+  }
+  .cfilters .tabs {
+    width: 100%;
+  }
+  .cfilters .tabs button {
+    flex: 1;
+  }
+  .cstats .metric .tick {
+    font-size: 12px;
+  }
+  .ctools .tools {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 490px) {
+  #cost-live .metric {
+    padding: 11px;
+  }
+  #cost-live .metric strong {
+    font-size: 17px;
+  }
+  #cost-live .ctools small {
+    font-size: 11px;
+  }
+  #cost-live .metric small {
+    font-size: 10px;
+  }
+  .mcap {
+    font-size: 9px;
+  }
+  .budgetrow small {
+    font-size: 11px;
+  }
+  .costplot {
+    gap: 1px;
+  }
+  .spotlight > div {
+    font-size: 12px;
+  }
+  .cgrid .cardtitle {
+    padding: 12px 14px;
+  }
+  .costpager {
+    padding: 10px;
+  }
+}

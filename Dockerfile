@@ -5,6 +5,8 @@ COPY requirements.lock .
 RUN python -m pip install --no-cache-dir -r requirements.lock && python -m pip check
 COPY cloudops/ cloudops/
 COPY skills/ skills/
+COPY deploy/console/ pc/
+COPY deploy/pc.example.json .
 COPY config.example.json .
 RUN useradd --uid 10001 --create-home agent && mkdir runtime && chown agent:agent runtime
 USER agent

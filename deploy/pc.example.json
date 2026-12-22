@@ -1,0 +1,23 @@
+{
+  "runtime": "runtime",
+  "monitor": true,
+  "live_actions": false,
+  "dingtalk": false,
+  "console_stream": false,
+  "stream_replies": false,
+  "publish_pr": false,
+  "users": {},
+  "accounts": {
+    "local-pc": {
+      "env": "local",
+      "sources": {
+        "loopback": {
+          "type": "http",
+          "resource": "local-probe.js",
+          "url": "http://127.0.0.1:8080/local-probe.js",
+          "every": 15
+        }
+      }
+    }
+  }
+}

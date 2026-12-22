@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CloudOps · 多云运营中心</title>
+    <link rel="stylesheet" href="/ui/style.css" />
+    <link rel="stylesheet" href="/ui/cost.css" />
+    <link rel="stylesheet" href="/ui/tx.css" />
+    <link rel="stylesheet" href="/ui/operations.css" />
+    <link rel="stylesheet" href="/ui/models.css" />
+    <link rel="icon" href="/ui/logo.svg" />
+  </head>
+  <body>
+    <div id="shade"></div>
+    <aside id="sidebar">
+      <div class="logo"><img alt="" src="/ui/logo.svg" />CloudOps</div>
+      <nav id="nav"></nav>
+      <div class="bottom">
+        <button id="local" data-go="pc"></button>
+      </div>
+    </aside>
+    <div id="shell">
+      <header>
+        <button
+          class="icon"
+          data-act="menu"
+          aria-label="切换侧栏"
+          id="menu"
+        ></button
+        ><span class="bread">控制台</span><span class="crumb">/</span
+        ><strong id="current"></strong>
+        <div class="space"></div>
+        <button id="search" data-act="search"></button
+        ><button
+          class="icon"
+          id="bell"
+          data-act="bell"
+          aria-label="通知中心"
+        ></button>
+        <div class="profile">
+          <span>KW</span>
+          <div>KeepWork<small>本地管理员</small></div>
+        </div>
+      </header>
+      <div id="quick" aria-label="运营模块"></div>
+      <main id="main"></main>
+    </div>
+    <dialog id="drawer"></dialog>
+    <div role="status" id="toast"></div>
+    <script type="module" src="/ui/app.js"></script>
+  </body>
+</html>

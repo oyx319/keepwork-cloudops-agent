@@ -1,16 +1,41 @@
-# 首版交付验证记录
+# 本地与自动发布验证
 
-## 已在隔离环境验证
+## 从源码检查
 
-- Windows、Python 3.12.13。第二个空白虚拟环境按 requirements.lock 安装，pip check 无依赖冲突。Ruff 检查和格式验证通过。
-- 50 项 pytest 用例通过，无跳过，cloudops 语句覆盖率 82%。本机回环 HTTP 服务依次返回两次空文件和一次正常文件，核实两个通知共享同一事件编号，并生成了 RSI 草案。
-- 模拟腾讯云、火山、七牛、Keep、钉钉和模型的请求与响应。验证账单单位、分页、角色越权、企业身份不匹配、重复回调、预算并发、执行不确定、禁用写操作及重启恢复。
-- 通过合成故障样本验证十类技能的正反例、PR 分支生成、未审批禁止导出和经审核版本的交接。测试不连接企业通讯录或生产环境。
-- Compose 配置解析成功，锁定依赖通过 Linux x86-64 Python 3.12 的 pip 模拟解析。Docker 引擎未运行，当前机器未完成镜像构建。当前凭据没有 GitHub Actions 工作流写入权限。可选的 Verify release 模板保存在 deploy/verify.workflow.yml.example，未启用。由有权限的维护者将其安装到 .github/workflows/verify.yml 后可手动触发。模板在隔离 Linux Runner 上构建并运行离线示例，不发布镜像或部署。
+使用 Python 3.12、Node 和 Docker。请在仓库根目录用空配置验证，不在 GitHub Runner 中配置任何云账号、AI 或钉钉密钥。
 
-## 部署阶段另行核验
+```sh
+python -m pip install -r requirements.lock
+python -m pip check
+ruff check cloudops tests deploy
+ruff format --check cloudops tests deploy
+python -m pytest -q
+python -m cloudops demo
+docker compose -f deploy/compose.pc.yaml config --quiet
+docker build -t keepwork-cloudops-agent:check .
+python deploy/verify_image.py keepwork-cloudops-agent:check
+```
 
-- 核实云账号、地域、权限、真实账单单位和实际资源覆盖率。按模块清点采集器，确认已开启的健康端点不能掩盖未接入的数据源。
-- 用钉钉测试企业验证 Stream 连接、身份、消息到达、重试及过期审批。核对现有受控执行器的事件映射、权限和审批链。先在低风险资源验证两个执行路径。
-- 检查外部模型的数据边界、GitHub 分支保护、运维审核人和团队知识库的共享规则。验证备份恢复、外部监测与运维值班策略。
-- 首版适合单实例验证。生产前评估接口超时、队列容量、SQLite 持久化、审计保留期限和独立监测。
+检查脚本只启动临时后台和采集器。它们在不发布端口的 Docker 内部网络中使用临时文件系统。脚本验证采集端无身份、模型未启用、外部来源请求被拒绝、模拟回执与重复消息处理、技能回放和空账号状态。应用配置与健康检查的细节见[本机管理后台](pc-console.md)。
+
+## 候选版本
+
+Actions 的工作流定义保存在 `deploy/verify.workflow.yml.example`。GitHub 只执行 `.github/workflows/release.yml`，有工作流写入权限的维护者可用模板安装。分支检测、拉取请求和手动检查都只产生临时候选包。构建任务上传镜像包、空配置、Compose、版本清单和校验文件。第二个干净的 Runner 校验任务输出的清单摘要，恢复同一镜像，再运行隔离测试。
+
+本机也可以使用同一套脚本。请从干净的提交构建，以便版本号对应实际源码。预览示例使用 PowerShell。
+
+```powershell
+$rev = git rev-parse HEAD
+docker build --label "org.opencontainers.image.revision=$rev" -t "keepwork-cloudops-agent:$rev" .
+.venv/Scripts/python.exe deploy/release_bundle.py bundle $rev "dist/$rev"
+$hash = (Get-FileHash -LiteralPath "dist/$rev/SHA256SUMS" -Algorithm SHA256).Hash.ToLower()
+.venv/Scripts/python.exe deploy/release_bundle.py restore $rev "dist/$rev" --manifest $hash
+```
+
+验证远端下载的包时，应从可信构建记录获取清单摘要。不要只信任同一下载包内的摘要。验证完成后，设置 `CLOUDOPS_IMAGE=keepwork-cloudops-agent:<完整提交号>`，用发布包内的 compose.pc.yaml 启动隔离预览。
+
+## 正式发布与回退
+
+只有指定仓库推送符合 v主版本.次版本.修订号 的标签且提交属于 main 历史时，验证成功才可进入发布步骤。仅该步骤需要写发布权限。正式发布会上传 GitHub Release，不会改动用户电脑或生产云服务。公开仓库不应连接持有云权限的自托管执行器。应限制谁能推送发布标签。
+
+本地升级前备份控制台和采集器数据卷，核对前后版本的存储兼容性。保留前一版镜像标签与配置。回退时切回前版镜像并复查健康、数据时效和回放结果。不要在升级或回退时删除持久卷。

@@ -2,7 +2,16 @@
 
 面向腾讯云雄一、雄二、火山引擎和七牛云的协作式运营智能体。规则负责发现问题，AI 根据脱敏证据解释原因，人员通过钉钉按职责审批。故障恢复后，系统会生成可回放的技能和文档更新。
 
-**交付状态**　源码、离线演示和部署配置。默认关闭云端轮询、钉钉、变更执行和自动提交 PR。安装依赖之后，演示在临时目录中运行，无需密钥或外部服务。
+**本机管理后台**　独立的只读采集器和运营界面覆盖六大模块、按账号预算、风险复核、外部模型、钉钉本地回放与个人知识库交接。使用空数据卷启动时只运行本机探针。云凭据、外部模型和消息发送均未预置。
+
+## 本机 Docker 体验
+
+```sh
+docker build -t keepwork-cloudops-agent:preview .
+docker compose -f deploy/compose.pc.yaml up -d --wait
+```
+
+打开[运营总览](http://127.0.0.1:8080/#overview)。与已有后台并行体验时先设置环境变量 `CLOUDOPS_PORT=18080`，使用独立的 Compose 项目和数据卷。请阅读[本机配置与隐私边界](docs/pc-console.md)。
 
 ## 五分钟验证
 
@@ -51,7 +60,7 @@ flowchart LR
 ## 项目结构与扩展
 
 - `cloudops/providers` 将真实服务响应转为统一观测，`agents` 计算规则并更新事件。
-- `integrations` 包含钉钉 Stream、通知、模型和执行适配器。FastAPI 仅暴露健康检查，聊天命令通过钉钉应用接收。
+- `integrations` 包含钉钉 Stream、通知、模型和执行适配器。独立服务入口提供健康检查。`deploy/console` 提供限定本机使用的控制台与独立只读采集器。
 - `policies` 校验账号和角色，`workflows` 以 SQLite 写事务预留预算并抢占执行权。
 - `cloudops/rsi` 生成审阅材料，`skills` 保存随版本生效的操作手册，`tests/replays` 保存回放样本。
 
