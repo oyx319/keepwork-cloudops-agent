@@ -17,3 +17,15 @@ deploy/console/test_*.py
 **/.pytest_cache/
 **/__pycache__/
 **/*.pyc
+**/.env*
+**/*.env
+**/*.local.json
+**/identities/
+**/cloud-prefs.json
+**/credentials*.json
+**/secrets*.json
+**/readonly*.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx

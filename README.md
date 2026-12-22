@@ -13,6 +13,8 @@ docker compose -f deploy/compose.pc.yaml up -d --wait
 
 打开[运营总览](http://127.0.0.1:8080/#overview)。与已有后台并行体验时先设置环境变量 `CLOUDOPS_PORT=18080`，使用独立的 Compose 项目和数据卷。请阅读[本机配置与隐私边界](docs/pc-console.md)。
 
+在[云账号管理](http://127.0.0.1:8080/#accounts)选择“添加云服务”，为每个账号分别填写专用只读凭据。确认授权范围后点“验证并保存”。在账号的“管理”中可更换或移除本机凭据。请勿在源码、示例文件或 GitHub Actions 中填写云密钥。
+
 从[服务健康](http://127.0.0.1:8080/#health)核验账单和实例覆盖。在[AI 与钉钉](http://127.0.0.1:8080/#links)运行无密钥协议自检和权限矩阵。在[RSI 自我改进](http://127.0.0.1:8080/#rsi)查看回放、草案和个人知识库回执。GitHub Actions 的构建、下载、恢复和正式发布条件见[验证手册](docs/verification.md)。
 
 ## 五分钟验证

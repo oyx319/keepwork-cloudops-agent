@@ -2,10 +2,11 @@
 
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 
-from .accounts import READERS, validate
+from .accounts import READERS, store_identity, validate
 
 
 def ingest():
@@ -17,13 +18,10 @@ def ingest():
         raise ValueError
     for name, item in data.items():
         validate(name, item, False)
-    if data["xiong1"]["ak"] == data["xiong2"]["ak"]:
+    if len({item["ak"] for item in data.values()}) != len(data):
         raise ValueError
     for name, item in data.items():
-        path = root / (name + ".tmp")
-        path.write_text(json.dumps(item), encoding="utf8")
-        os.chmod(path, 0o600)
-        os.replace(path, root / (name + ".json"))
+        store_identity(root / (name + ".json"), {**item, "profile_id": secrets.token_hex(16)})
     print("Imported four account profiles.")
 
 

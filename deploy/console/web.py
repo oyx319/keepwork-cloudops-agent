@@ -77,6 +77,8 @@ async def account_proxy(request: Request, name: str = "", op: str = ""):
             or op
             not in (
                 "save",
+                "connect",
+                "forget",
                 "sync",
                 "pause",
                 "resume",
@@ -94,7 +96,9 @@ async def account_proxy(request: Request, name: str = "", op: str = ""):
         if not cost:
             path += f"/{name}/{op}"
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=4) as client:
+        async with httpx.AsyncClient(
+            trust_env=False, timeout=42 if op == "connect" else 4
+        ) as client:
             response = await client.request(
                 request.method,
                 "http://collector:8091" + path,
@@ -109,6 +113,8 @@ async def account_proxy(request: Request, name: str = "", op: str = ""):
         op_label = {
             "sync": "请求同步",
             "save": "调整采集范围",
+            "connect": "验证并设置只读凭据",
+            "forget": "移除本机只读凭据",
             "pause": "暂停采集",
             "resume": "恢复采集",
             "reload": "重载只读身份",

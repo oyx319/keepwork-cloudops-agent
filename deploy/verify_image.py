@@ -61,6 +61,17 @@ def inside():
             time.sleep(1)
         rows = sample.raise_for_status().json()["accounts"]
         assert len(rows) == 4 and all(r["source"] == "none" and not r["results"] for r in rows)
+        for row in rows:
+            assert row["revision"] and not set(row).intersection({"ak", "sk", "keys"})
+            path = "/console/accounts/" + row["id"] + "/connect"
+            incomplete = {"revision": row["revision"], "confirmed": False}
+            assert client.post(path, json=incomplete).status_code == 400
+            assert (
+                client.post(
+                    path, headers={"Origin": "https://wrong.invalid"}, json=incomplete
+                ).status_code
+                == 403
+            )
         data = client.get("/console/costs").raise_for_status().json()
         assert len(data["months"]) == 7 and not any(r["enabled"] for r in data["accounts"].values())
         links = client.get("/console/links").raise_for_status().json()

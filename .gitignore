@@ -14,5 +14,13 @@ __pycache__/
 local/
 runtime/
 *.local.json
+*.env
+identities/
+cloud-prefs.json
+credentials*.json
+secrets*.json
+readonly*.json
+*.p12
+*.pfx
 dist/
 build/

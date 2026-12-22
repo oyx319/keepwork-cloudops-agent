@@ -4,6 +4,8 @@ import asyncio
 import json
 import os
 import re
+import secrets
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -31,6 +33,42 @@ REGIONS = {
     "qiniu": ["global"],
 }
 REGIONS["xiong2"] = REGIONS["xiong1"]
+
+
+def store_identity(path, data):
+    """Only the collector can mount this directory. Never create a public intermediate file."""
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    temp = Path(tmp.name)
+    try:
+        with tmp as out:
+            out.write(json.dumps(data).encode("utf8"))
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def read_archive(path):
+    """Reject misplaced identity files instead of serving arbitrary JSON to the console."""
+    archive = json.loads(path.read_text(encoding="utf8"))
+    if not isinstance(archive, dict) or archive.keys() - READERS.keys():
+        raise ValueError
+    for periods in archive.values():
+        if not isinstance(periods, dict):
+            raise ValueError
+        for month, entry in periods.items():
+            if (
+                not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month)
+                or not isinstance(entry, dict)
+                or entry.keys() != {"amount", "parts"}
+                or type(entry["amount"]) is not int
+                or not isinstance(entry["parts"], dict)
+                or any(type(v) is not int for v in entry["parts"].values())
+            ):
+                raise ValueError
+    return archive
 
 
 def validate(name, data, has_keys):
@@ -93,6 +131,12 @@ class Account:
         self.source = "none"
         self.issue = ""
         self.version = 0
+        self.profile_id = None
+        self.session = secrets.token_hex(12)
+
+    @property
+    def revision(self):
+        return f"{self.session}-{self.version}"
 
     def configure(self, data, source="memory"):
         keys, region, scopes = validate(self.name, data, self.keys is not None)
@@ -121,6 +165,7 @@ class Account:
     def public(self):
         return dict(
             id=self.name,
+            revision=self.revision,
             source=self.source,
             regions=REGIONS[self.name],
             region=self.region,
@@ -185,12 +230,14 @@ class Account:
                                     **self.status.get(kind, {}),
                                     "attempt": stamp,
                                     "error": failure(exc),
+                                    "waiting": isinstance(exc, NotReady),
                                 }
                     else:
                         self.status[kind] = {
                             **self.status.get(kind, {}),
                             "attempt": stamp,
                             "error": "账单暂未就绪",
+                            "waiting": True,
                         }
                 except Exception as exc:
                     if version == self.version:
@@ -217,25 +264,35 @@ class Fleet:
         self.archive = {}
         self.import_error = False
         self.saved = {}
+        self.pending = {}
         if state.is_file():
             self.saved = json.loads(state.read_text(encoding="utf8"))
         try:
-            self.archive = json.loads((base / "archive.json").read_text(encoding="utf8"))
+            self.archive = read_archive(base / "archive.json")
         except (OSError, ValueError):
             self.import_error = True
         for acc in self.accounts.values():
             self.load_file(acc)
 
+    def identity_path(self, acc):
+        return self.state.parent / "identities" / (acc.name + ".json")
+
     def load_file(self, acc):
-        path = self.state.parent / "identities" / (acc.name + ".json")
+        path = self.identity_path(acc)
         pref = self.saved.get(acc.name, {})
         if not path.is_file():
             return
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
+            profile_id = data.pop("profile_id", None)
+            if profile_id is not None and not re.fullmatch("[0-9a-f]{32}", profile_id):
+                raise ValueError
+            if pref.get("profile_id") != profile_id:
+                pref = {}
             if pref:
                 data.update(region=pref["region"], scopes=pref["scopes"])
             acc.configure(data, "file")
+            acc.profile_id = profile_id
             if pref.get("paused"):
                 acc.stop()
         except (TypeError, KeyError, AttributeError, ValueError, OSError):
@@ -244,10 +301,60 @@ class Fleet:
     def persist(self, acc):
         if acc.source != "file":
             return
-        self.saved[acc.name] = {"region": acc.region, "scopes": acc.scopes, "paused": acc.paused}
+        self.saved[acc.name] = {
+            "region": acc.region,
+            "scopes": acc.scopes,
+            "paused": acc.paused,
+            "profile_id": acc.profile_id,
+        }
         temp = self.state.with_suffix(".tmp")
         temp.write_text(json.dumps(self.saved), encoding="utf8")
         os.replace(temp, self.state)
+
+    def check_identity(self, acc, candidate, revision):
+        if self.accounts[acc.name] is not acc or revision != acc.revision:
+            raise HTTPException(409)
+        if any(
+            other is not acc and other.keys and other.keys[0] == candidate.keys[0]
+            for other in self.accounts.values()
+        ) or any(
+            name != acc.name and key == candidate.keys[0] for name, key in self.pending.items()
+        ):
+            raise HTTPException(412)
+
+    async def connect(self, acc, data, revision):
+        candidate = Account(acc.name)
+        candidate.configure(data, "file")
+        self.check_identity(acc, candidate, revision)
+        self.pending[acc.name] = candidate.keys[0]
+        try:
+            # Check only the selected read operations. Keep the running identity intact on failure.
+            try:
+                await asyncio.wait_for(candidate.collect(candidate.version), timeout=35)
+            except TimeoutError:
+                raise HTTPException(408) from None
+            results = candidate.status.values()
+            if not any("at" in r for r in results) or any(
+                r.get("error") and not r.get("waiting") for r in results
+            ):
+                raise HTTPException(422)
+            self.check_identity(acc, candidate, revision)
+            candidate.profile_id = secrets.token_hex(16)
+            store_identity(self.identity_path(acc), {**data, "profile_id": candidate.profile_id})
+            # Retire the old object so an in-flight inventory cannot switch keys mid-request.
+            acc.stop()
+            self.accounts[acc.name] = candidate
+        finally:
+            self.pending.pop(acc.name, None)
+
+    def forget(self, acc, data):
+        if set(data) != {"confirmed"} or data["confirmed"] is not True:
+            raise ValueError
+        if not acc.keys and not acc.issue:
+            raise HTTPException(409)
+        self.identity_path(acc).unlink(missing_ok=True)
+        acc.stop()
+        self.accounts[acc.name] = Account(acc.name)
 
     async def run(self):
         try:
@@ -301,7 +408,9 @@ def attach(app):
         if name not in fleet.accounts:
             raise HTTPException(404)
         acc = fleet.accounts[name]
-        if op == "save":
+        if name in fleet.pending:
+            raise HTTPException(423)
+        if op in ("save", "connect", "forget"):
             try:
                 if (
                     request.headers.get("content-type") != "application/json"
@@ -309,13 +418,24 @@ def attach(app):
                 ):
                     raise ValueError
                 data = await request.json()
-                if (
-                    acc.source != "file"
-                    or not isinstance(data, dict)
-                    or data.keys() - {"region", "scopes"}
-                ):
+                if not isinstance(data, dict):
                     raise ValueError
-                acc.configure(data)
+                revision = data.pop("revision", None)
+                # Reading a streamed body can yield to another editor.
+                if name in fleet.pending:
+                    raise HTTPException(423)
+                if fleet.accounts[name] is not acc or revision != acc.revision:
+                    raise HTTPException(409)
+                if op == "connect":
+                    await fleet.connect(acc, data, revision)
+                elif op == "forget":
+                    fleet.forget(acc, data)
+                else:
+                    if acc.source != "file" or data.keys() - {"region", "scopes"}:
+                        raise ValueError
+                    acc.configure(data)
+            except OSError:
+                raise HTTPException(507, "本机采集卷无法写入") from None
             except (ValueError, TypeError, AttributeError):
                 raise HTTPException(
                     400, "请核对地域、采集项和专用只读凭据，两个腾讯云账号不能复用密钥。"
@@ -330,13 +450,16 @@ def attach(app):
         elif op in ("resume", "sync"):
             if op == "sync" and acc.paused:
                 raise HTTPException(409, "请先恢复采集")
+            if acc.paused:
+                acc.version += 1
             acc.paused = False
             acc.next_at = 0
         else:
             raise HTTPException(404)
-        fleet.persist(acc)
+        if op not in ("connect", "forget"):
+            fleet.persist(acc)
         app.state.costs.revision += 1
-        acc.schedule()
+        fleet.accounts[name].schedule()
         return {"ok": True}
 
 

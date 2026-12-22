@@ -771,7 +771,7 @@ function render() {
   chartObserver.disconnect();
   $("#main").innerHTML =
     `<div class="bar"><div class="tick"><h1>${$("#current").textContent}</h1><span class="eyebrow">${isCloud() ? icon("shield-check") + "云端只读" : isLive() ? icon("container") + "本机数据" : icon("flask-conical") + "演示数据"}</span></div><div class="tools">
-${canSwitch() ? tabs(["真实数据", "演示数据"], demoMode ? 1 : 0, "mode") : page === "accounts" ? btn(icon("circle-help") + "接入说明", "cloud-help", "", "link") : ""}
+${canSwitch() ? tabs(["真实数据", "演示数据"], demoMode ? 1 : 0, "mode") : page === "accounts" ? btn(icon("plus") + "添加云服务", "cloud-add", "", "btn primary") : ""}
 ${page === "overview" && isCloud() ? linksUI.shortcut(account) : ""}
 ${page === "events" && demoMode ? select("level", ["全部等级", "高危", "中危", "低危"], level, "filter") : ""}
 ${isLive() || page === "logs" ? "" : select("account", ["全部云账号", ...clouds.map((c) => c.label)], account, "cloud")}
@@ -931,7 +931,7 @@ async function act(action, id) {
   if (action.startsWith("work-")) return workUI.action(action.slice(5), id);
   if (action.startsWith("tx-")) return txUI.action(action.slice(3), id);
   if (action.startsWith("cost-")) return costUI.action(action.slice(5), id);
-  if (action === "cloud-config") await cloudUI.load();
+  if (action === "cloud-config" || action === "cloud-add") await cloudUI.load();
   if (action.startsWith("cloud-")) return cloudUI.action(action.slice(6), id);
   switch (action) {
     case "mode":

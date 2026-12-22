@@ -4,6 +4,8 @@
 
 使用 Python 3.12、Node 22 和支持 Linux AMD64 的 Docker。请在仓库根目录用空配置验证，不在 GitHub Runner 中配置任何云账号、AI 或钉钉密钥。
 
+推送前使用 Gitleaks 8.30.1 在本机运行 `gitleaks git . --staged --redact=100` 检查暂存内容，再运行 `gitleaks git . --log-opts="--all --full-history" --redact=100` 检查已提交的历史。Actions 会校验工具包摘要并扫描检出的 Git 历史，发现匹配时停止构建。远端检查发生在推送后，如果真实密钥曾进入公开提交，请先在云平台吊销并轮换。
+
 ```sh
 python -m pip install -r requirements.lock
 python -m pip check

@@ -126,7 +126,7 @@ export function cloudPanel(ui, book) {
             : "本月数据待核对";
     const coverage =
       a.source !== "file"
-        ? "未导入只读身份"
+        ? "未配置只读凭据"
         : i < 2
           ? ledger?.inventory?.regions?.length
             ? ledger.inventory.regions.length +
@@ -138,7 +138,7 @@ export function cloudPanel(ui, book) {
     return `<article class="card accTile" style="--vendor:${clouds[i].color}"><div class="line"><h3 class="tick">${mark(i)}${clouds[i].label}</h3>${status(a)}</div>
 <div class="accMoney"><small>${esc(latest)}</small><strong>${money(r?.total)}</strong>
 <small>${r?.total != null ? (r.at ? time(r.at) : "本机账本") : a.results.bill?.pending ? "最近结算 " + esc(a.results.bill.period) + " · " + money(a.results.bill.value) : a.issue ? esc(a.issue) : a.source === "none" ? "等待只读授权" : "请检查采集状态"}</small></div>
-<div class="line"><small>${coverage}</small>${btn((a.source === "none" ? "接入说明" : "管理") + icon("chevron-right"), "cloud-config", i, "link")}</div></article>`;
+<div class="line"><small>${coverage}</small>${btn((a.source === "none" ? "配置凭据" : "管理") + icon("chevron-right"), "cloud-config", i, "link")}</div></article>`;
   }
   function matrix(list) {
     const { data: b, offline: off } = book.snapshot();
@@ -245,7 +245,7 @@ export function cloudPanel(ui, book) {
               value(a, "bill"),
               i === 3 ? "—" : value(a, "instances"),
               btn(
-                a.source === "none" ? "接入说明" : "连接详情",
+                a.source === "none" ? "配置凭据" : "连接详情",
                 "cloud-config",
                 i,
                 "link",
@@ -256,7 +256,7 @@ export function cloudPanel(ui, book) {
           ),
         ),
       ) +
-        `<div class="section"><small>${ready.length ? "已启用 " + ready.length + " 个账号，每小时同步一次。连接成功仅代表所选查询可用。" : "尚无启用的只读身份，请先查看接入说明。"} “—” 表示尚无数据或不适用。</small></div>`,
+        `<div class="section"><small>${ready.length ? "已启用 " + ready.length + " 个账号，每小时同步一次。连接成功仅代表所选查询可用。" : "请选择「添加云服务」并填写专用只读凭据。"} “—” 表示尚无数据或不适用。</small></div>`,
       controls,
     );
     const historical = list.some(([a]) => months(a).length)
@@ -293,9 +293,21 @@ export function cloudPanel(ui, book) {
       method: "POST",
       headers: { "X-CloudOps": "local", "Content-Type": "application/json" },
       body: JSON.stringify(payload || {}),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(op === "connect" ? 48000 : 8000),
+      redirect: "error",
     });
-    if (!res.ok) throw Error("配置或操作无效，请核对凭据、地域与读取权限。");
+    if (!res.ok) {
+      const errors = {
+        400: "请核对凭据格式、地域与读取范围。",
+        408: "验证超时，未保存。请检查网络后重试。",
+        409: "配置已变动，请刷新后重新打开。",
+        412: "该访问标识已用于其他账号，请使用独立凭据。",
+        422: "只读查询未通过，未保存。请核对凭据、权限、地域与出账状态。",
+        423: "该账号正在验证凭据，请稍后重试。",
+        507: "采集卷写入失败，请检查存储空间与文件权限。",
+      };
+      throw Error(errors[res.status] || "采集服务暂不可用，请刷新后核对状态。");
+    }
   }
 
   function help() {
@@ -303,7 +315,7 @@ export function cloudPanel(ui, book) {
       "接入说明",
       soft(
         "凭据隔离",
-        "云密钥仅保存在本机采集容器的独立数据卷中。更换凭据后在主机重新导入，再点击「重载凭据」。",
+        "点击「添加云服务」选择账号。已接入的账号可在「管理」中更换或移除凭据。密钥以明文存储在本机采集器的私有数据卷中，Docker 管理员可读取。",
       ) +
         soft(
           "操作权限",
@@ -315,9 +327,125 @@ export function cloudPanel(ui, book) {
         ),
     );
   }
-  function config(i) {
+  function pickService() {
+    open(
+      "添加云服务",
+      `<p class="note">选择要接入的云账号。每个账号使用一组独立的只读凭据。</p>
+      ${data.accounts
+        .map(
+          (a, i) => `<div class="soft"><div class="line">
+      <h3 class="tick">${mark(i)}${clouds[i].label}</h3>${status(a)}</div>
+      <div class="line"><small>${i < 2 ? "腾讯云 CAM" : i === 2 ? "火山引擎 IAM" : "七牛云"} · ${i === 3 ? "余额与账单" : "余额、账单与实例"}</small>
+      ${btn(a.source === "none" ? "配置凭据" : "更换凭据", "cloud-credentials", i, "link")}</div></div>`,
+        )
+        .join("")}
+      <div class="section">${btn("接入说明", "cloud-help", "", "link")}</div>`,
+    );
+  }
+
+  function scopeFields(a, i) {
+    return `${i !== 3 ? `<label class="field">${i < 2 ? "概览探测地域" : "实例查询地域"}<select class="input" name="region">${a.regions.map((r) => `<option ${r === a.region ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>` : ""}
+${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取。同时勾选账单和实例后，会逐地域查询云服务器和磁盘，补充其他产品清单与 CPU 监控。上方地域只影响概览的单区探测。</p>" : ""}
+<h3>允许的查询</h3>${Object.keys(titles)
+      .slice(0, rights[i].length)
+      .map(
+        (k, n) =>
+          `<label class="scope"><input type="checkbox" name="scope" value="${k}" ${a.scopes.includes(k) ? "checked" : ""}>${i < 2 && n === 2 ? "资源清单与监控" : i < 2 && n === 1 ? "账单、消耗与续费" : titles[k]}<small>${rights[i][n]}</small></label>`,
+      )
+      .join("")}
+<p class="note">仅影响本机采集范围，无法缩减密钥在云端的授权。每小时自动更新。</p>`;
+  }
+
+  function bindForm(a, i, op, success) {
+    const form = drawer.querySelector("#acc-form");
+    const submit = form.querySelector("button");
+    const error = form.querySelector("[role=alert]");
+    const original = submit.textContent;
+    const clear = () =>
+      form.querySelectorAll("input[type=password]").forEach((input) => {
+        input.value = "";
+      });
+    drawer.addEventListener("close", clear, { once: true });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      const payload = { revision: a.revision };
+      const f = new FormData(form);
+      if (op !== "forget") {
+        payload.scopes = f.getAll("scope");
+        payload.region = f.get("region") || "global";
+        if (!payload.scopes.length) {
+          error.textContent = "请至少选择一项查询。";
+          return;
+        }
+      }
+      if (op !== "save") payload.confirmed = f.has("confirm");
+      if (op === "connect") {
+        payload.ak = form.querySelector("#cloud-ak").value.trim();
+        payload.sk = form.querySelector("#cloud-sk").value.trim();
+        clear();
+      }
+      submit.disabled = true;
+      submit.textContent = op === "connect" ? "正在验证只读查询…" : "处理中…";
+      error.textContent = "";
+      try {
+        await send(i, op, payload);
+      } catch (err) {
+        error.textContent =
+          err.name === "Error"
+            ? err.message
+            : "连接中断，请刷新后核对账号状态。";
+        submit.textContent = original;
+        submit.disabled = false;
+        return;
+      }
+      await finish(success, drawer.contains(form));
+    };
+  }
+
+  function credentials(i) {
     const a = data.accounts[i],
-      isFile = a.source === "file";
+      replace = a.source !== "none";
+    const names =
+      i < 2
+        ? ["SecretId", "SecretKey"]
+        : i === 2
+          ? ["Access Key ID", "Secret Access Key"]
+          : ["AccessKey", "SecretKey"];
+    open(
+      clouds[i].label + (replace ? " · 更换凭据" : " · 配置凭据"),
+      soft(
+        replace ? "验证成功后替换现有凭据" : "只读接入",
+        "请使用该账号的专用只读密钥。密钥以明文保存在本机采集卷，Docker 管理员可读。页面不会回显已保存的密钥。",
+      ) +
+        `<form id="acc-form" autocomplete="off">
+      ${names.map((name, n) => `<label class="field">${name}<input id="cloud-${n ? "sk" : "ak"}" class="input" type="password" minlength="8" maxlength="256" autocomplete="new-password" autocapitalize="off" spellcheck="false" required placeholder="请输入 ${name}"></label>`).join("")}
+      ${scopeFields(a, i)}
+      <label class="scope"><input type="checkbox" name="confirm" required>我已在云平台确认此密钥仅有读取权限</label>
+      <p class="note">保存前将向${clouds[i].label}发起所选基础查询。成功后启动采集，失败时保留原配置。验证无法判断密钥是否还有写权限。</p>
+      <button class="btn primary">验证并保存</button><p role="alert" class="bad"></p></form>`,
+    );
+    bindForm(a, i, "connect", "只读凭据已验证并保存，已启动采集");
+  }
+
+  function forget(i) {
+    const a = data.accounts[i];
+    open(
+      "移除凭据 · " + clouds[i].label,
+      soft(
+        "仅移除本机凭据",
+        "将停止后续采集并删除采集卷中的这组密钥。历史账单和复核记录会保留。云端密钥仍然有效，如需吊销请前往云平台。",
+      ) +
+        `<form id="acc-form"><label class="scope"><input type="checkbox" name="confirm" required>确认移除${clouds[i].label}的本机凭据</label>
+      <button class="btn bad">确认移除</button><p role="alert" class="bad"></p></form>`,
+    );
+    bindForm(a, i, "forget", "已移除本机凭据，已停止后续采集");
+  }
+
+  function config(i) {
+    const a = data.accounts[i];
+    if (a.source === "none" && !a.issue) return credentials(i);
+    const isFile = a.source === "file";
     const info = Object.entries(a.results)
       .map(
         ([k, r]) =>
@@ -331,58 +459,27 @@ export function cloudPanel(ui, book) {
         身份来源: isFile ? "本机独立采集卷" : "未配置",
         下次采集: a.next ? time(a.next) : "—",
       }) +
-        `<div class="tools">${isFile && !a.paused ? btn("立即同步", "cloud-sync", i, "btn primary") : ""}${isFile ? btn(a.paused ? "恢复采集" : "暂停采集", a.paused ? "cloud-resume" : "cloud-pause", i) : ""}${btn("重载凭据", "cloud-reload", i)}${btn("说明", "cloud-help", "", "link")}</div>
+        `<div class="tools">${isFile && !a.paused ? btn("立即同步", "cloud-sync", i, "btn primary") : ""}${isFile ? btn(a.paused ? "恢复采集" : "暂停采集", a.paused ? "cloud-resume" : "cloud-pause", i) : ""}${btn("说明", "cloud-help", "", "link")}</div>
+<div class="tools">${btn("更换凭据", "cloud-credentials", i)}${btn("移除凭据", "cloud-forget", i, "link bad")}</div>
 ${a.issue ? '<p class="bad">' + esc(a.issue) + "</p>" : ""}
-${
-  isFile
-    ? `<form id="acc-form">${i !== 3 ? `<label class="field">${i < 2 ? "概览探测地域" : "实例查询地域"}<select class="input" name="region">${a.regions.map((r) => `<option ${r === a.region ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>` : ""}
-${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取。同时勾选账单和实例后，会逐地域查询云服务器和磁盘，补充其他产品清单与 CPU 监控。上方地域只影响概览的单区探测。</p>" : ""}
-<h3>允许的查询</h3>${Object.keys(titles)
-        .slice(0, rights[i].length)
-        .map(
-          (k, n) =>
-            `<label class="scope"><input type="checkbox" name="scope" value="${k}" ${a.scopes.includes(k) ? "checked" : ""}>${i < 2 && n === 2 ? "资源清单与监控" : i < 2 && n === 1 ? "账单、消耗与续费" : titles[k]}<small>${rights[i][n]}</small></label>`,
-        )
-        .join("")}
-<p class="note">仅影响本机采集范围，无法缩减密钥在云端的授权。每小时自动更新。</p><button class="btn primary">保存并启动采集</button><p id="acc-error" class="bad"></p></form>`
-    : "请在本机导入凭据后重载。"
-}${info}`,
+${isFile ? `<form id="acc-form">${scopeFields(a, i)}<button class="btn primary">保存并启动采集</button><p role="alert" class="bad"></p></form>` : ""}${info}`,
     );
-    const form = document.querySelector("#acc-form");
-    if (form)
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(form),
-          scopes = f.getAll("scope");
-        if (!scopes.length) {
-          document.querySelector("#acc-error").textContent =
-            "请至少选择一项查询，或选择暂停采集。";
-          return;
-        }
-        form.querySelector("button").disabled = true;
-        try {
-          await send(i, "save", {
-            scopes,
-            region: f.get("region") || "global",
-          });
-          await finish("采集范围已更新");
-        } catch {
-          form.querySelector("button").disabled = false;
-          form.querySelector("#acc-error").textContent =
-            "保存失败，请检查采集服务。";
-        }
-      };
+    if (isFile) bindForm(a, i, "save", "采集范围已更新");
   }
-  async function finish(msg) {
-    drawer.close();
-    await load();
+  async function finish(msg, close = true) {
+    if (close) drawer.close();
+    await Promise.all([load(), book.fresh(true)]);
     render();
     toast(msg);
   }
   async function action(op, id) {
+    if (op === "help") return help();
+    if (offline || !data) return toast("采集服务不可用，请稍后重试。");
+    if (op === "add") return pickService();
+    if (op === "credentials") return credentials(+id);
+    if (op === "forget") return forget(+id);
     if (op === "config") return config(+id);
     if (op === "bill") return detail(id);
-    if (op === "help") return help();
     if (op === "all") {
       await Promise.all(
         data.accounts.map((a, i) =>

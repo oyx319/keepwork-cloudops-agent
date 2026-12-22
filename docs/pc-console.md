@@ -12,20 +12,19 @@
 
 ## 四个只读账号
 
-对每个账号使用独立、已在云平台确认过只读范围的子身份。使用受限文件保存 UTF-8 JSON 对象，顶层含 `xiong1`、`xiong2`、`volc`、`qiniu`。每项填写 `ak`、`sk`、`region`、`scopes` 和 `confirmed`。最后一项设为布尔值 true 表示维护者已确认凭据范围。实际权限需在云平台检查。
+1. 在各云平台创建专用子身份，只授予所需的读取权限。每个账号使用独立密钥。请先在云平台核对授权，查询成功不能证明密钥没有写入权限。
+2. 在本机打开[云账号管理](http://127.0.0.1:8080/#accounts)，点“添加云服务”，选择下表中的账号。已绑定的账号会显示“更换凭据”。
+3. 填写两项凭据，选择地域和查询范围，确认只读授权后点“验证并保存”。采集器会向所选云平台发起基础查询。至少一项应成功，其余只允许账单暂未就绪。验证失败或超时不会替换现有配置。基础验证通过后启动采集，跨区资源与分账明细权限需在服务健康页单独核验。
 
-| 账号 | 基础查询地域示例 | 可选采集范围 |
-| --- | --- | --- |
-| xiong1、xiong2 | ap-guangzhou | balance、bill、instances |
-| volc | cn-beijing | balance、bill、instances |
-| qiniu | global | balance、bill |
+| 云账号 | 访问标识和密钥 | 基础查询地域示例 | 可选采集范围 |
+| --- | --- | --- | --- |
+| 腾讯云 · 雄一、雄二 | SecretId、SecretKey | ap-guangzhou | 余额、账单、资源清单与监控 |
+| 火山引擎 | Access Key ID、Secret Access Key | cn-beijing | 余额、账单、实例 |
+| 七牛云 | AccessKey、SecretKey | global | 余额、账单 |
 
-以下 PowerShell 命令仅用于首次初始化或经确认的四账号凭据整体轮换，会替换采集器的数据卷中的身份文件。不要把配置文件添加到 Git。单个账号的“重载”只会重新读取已经导入的文件。
+在账号卡片选择“管理”，可以暂停或恢复采集、更换凭据或确认移除。移除会删除该账号在采集器中的凭据文件，停止后续查询。已发出的请求可能完成，本机历史账单、备份和复核记录可能保留。云平台密钥不会自动吊销。轮换时先验证新凭据，再到云平台停用旧密钥。
 
-```powershell
-Get-Content -Raw -Encoding utf8 -LiteralPath local/readonly.local.json | docker compose -f deploy/compose.pc.yaml exec -T collector python -m pc.ingest
-docker compose -f deploy/compose.pc.yaml restart collector
-```
+页面不回显已保存的凭据。通过本机回环 HTTP 提交的数据会经控制台转发给采集器。凭据以明文保存在采集器专用 Docker 卷的 `runtime/identities` 目录，Linux 目录权限为 0700，文件权限为 0600。Docker 管理员仍能读取。不要将服务公开、导出未加密的数据卷或把凭据放入仓库。已有采集卷会自动沿用，空卷不含任何云身份。
 
 账单包含已结束的六个月和当月。处于等待出账、查询失败或已暂停的账号会影响比较范围。公司总预算和单账号预算分别判断。腾讯云按可用地域查询实例，并交叉核对账单、续费和消耗。账单覆盖的计费项可能没有实时资源状态。资源中心权限不足时只标明缺口。火山与七牛的计费分组不得当作在线实例清单。预付费用和分摊消耗不能相加。
 
