@@ -80,6 +80,19 @@ def test_dynamic_cost_and_new_product_without_inventory():
     assert all(w["kind"] != "费用" for w in a["warnings"])
 
 
+@pytest.mark.parametrize("provider", ["volc", "qiniu"])
+def test_finance_only_is_not_running_or_idle(provider):
+    bill = reconcile(20000, [("计量服务", "g", "计费项", Decimal(200), "")])
+    history = {MONTHS[-3]: {"total": 0}, MONTHS[-2]: bill}
+    a = identify(history, {}, MONTHS, NOW, provider)["assets"][0]
+    assert a["direct"] and a["coverage"] == "finance"
+    assert {w["kind"] for w in a["warnings"]} == {"核验", "费用"}
+    assert not a.get("state") and "days" not in a
+    bill["stale"] = True
+    a = identify(history, {}, MONTHS, NOW, provider)["assets"][0]
+    assert a["stale"] and {w["kind"] for w in a["warnings"]} == {"核验"}
+
+
 @pytest.mark.parametrize("points,category", [(134, "核验"), (168, "优化")])
 def test_sample_coverage(monkeypatch, points, category):
     def sample(keys, action, params, region):

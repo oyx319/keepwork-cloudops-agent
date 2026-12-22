@@ -71,7 +71,7 @@ export function modelUI(
     return card(
       "外部模型配置",
       `<div class="model-list">${rows || `<div class="model-row"><div class="model-sign">${icon("settings-2")}</div><div class="model-about"><b>接入你的模型服务</b><p>选择服务商或填写兼容接口地址，保存后测试连接，再启用。</p><small>OpenAI · DeepSeek · 火山方舟 · 百炼 · Anthropic · 自定义</small></div></div>`}${intro}</div>`,
-      add,
+      `<div class="tools">${button("协议自检", "check")}${add}</div>`,
     );
   }
   function edit(m) {
@@ -99,9 +99,11 @@ export function modelUI(
     <div class="model-pair">${field("timeout", "超时（秒）", m?.timeout ?? 45, "5 – 90", "type=number min=5 max=90")}${field("tokens", "输出上限（tokens）", m?.tokens ?? 768, "128 – 4096", "type=number min=128 max=4096")}</div>
     <small>保存不触发调用。更改地址或协议后需重新填入对应密钥。修改正在使用的连接会停用它，须重新测试和启用。</small>
     <p role="alert" id="model-error" class="bad"></p>
-    <div class="tools">${button("保存配置", "save", "", "btn primary")}${btn("取消", "close")}</div></div>`,
+    <div id="model-check" role="status"></div>
+    <div class="tools">${button("保存配置", "save", "", "btn primary")}${button("离线预检", "validate")}${btn("取消", "close")}</div></div>`,
     );
     const target = () => {
+      $("check").replaceChildren();
       const base = $("base").value.trim().replace(/\/+$/, ""),
         suffix = paths[$("protocol").value];
       $("target").textContent = !base
@@ -111,6 +113,8 @@ export function modelUI(
           : "请求地址 " + base + (base.endsWith(suffix) ? "" : suffix);
     };
     $("base").oninput = target;
+    for (const field of ["label", "model", "timeout", "tokens"])
+      $(field).oninput = () => $("check").replaceChildren();
     $("protocol").onchange = target;
     $("preset").onchange = () => {
       const [label, protocol, base, model] = presets[+$("preset").value];
@@ -135,12 +139,62 @@ export function modelUI(
     if ($("key")) $("key").value = "";
     editor = null;
   });
+  async function check(one) {
+    const payload = {};
+    let target;
+    if (one) {
+      if (!editor || !$("check")) return;
+      $("error").textContent = "";
+      payload.profile = {};
+      for (const k of ["base", "model", "label", "protocol"])
+        payload.profile[k] = $(k).value.trim();
+      for (const k of ["timeout", "tokens"])
+        payload.profile[k] = Number($(k).value);
+    } else {
+      open("模型协议自检", '<div id="model-check" role="status"></div>');
+    }
+    target = $("check");
+    target.innerHTML = '<div class="link-wait">正在本机回放模拟响应…</div>';
+    const marker = target.firstElementChild;
+    busy = true;
+    try {
+      const res = await fetch("/console/lab/protocols", {
+        method: "POST",
+        headers: { "X-CloudOps": "local", "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000),
+      });
+      const test = await res.json();
+      if (!res.ok)
+        throw Error(typeof test.detail === "string" ? test.detail : "检查失败");
+      if (!marker.isConnected) return;
+      const header = `<div class="line"><h3>离线模拟</h3>${pill(test.passed + " / " + test.total + " 通过", test.passed === test.total ? "green" : "orange")}</div><p class="link-caption">仅核对配置、请求结构和错误处理。未读取密钥、未联网，不验证模型是否可用。</p>`;
+      const checks = test.checks
+        .map(
+          (x) =>
+            `<details class="model-cases" ${one ? "open" : ""}><summary>${esc(names[x.protocol])} · ${x.cases.filter((c) => c.passed).length} / ${x.cases.length}</summary>${one ? `<small>${esc(x.endpoint)}</small>` : ""}<div>${x.cases.map((c) => `<span class="${c.passed ? "good" : "bad"}">${icon(c.passed ? "circle-check" : "circle-alert")}${esc(c.label)}</span>`).join("")}</div></details>`,
+        )
+        .join("");
+      target.innerHTML = header + checks;
+    } catch (e) {
+      if (marker.isConnected)
+        target.innerHTML = soft(
+          "预检未完成",
+          esc(e.name === "Error" ? e.message : "请检查本地后台"),
+        );
+    } finally {
+      busy = false;
+    }
+  }
   async function action(op, id) {
     if (busy) return toast("配置操作尚未完成");
+    if (op === "validate" || op === "check") return check(op === "validate");
     const ai = getAI();
     const m = ai.profiles.find((x) => x.id === id);
     if (op === "new") return edit();
     if (op === "edit" && m) return edit(m);
+    if (["remove", "test"].includes(op) && m)
+      editor = { version: ai.version, id };
     if (op === "remove" && m)
       return open(
         "删除模型配置",
@@ -161,7 +215,12 @@ export function modelUI(
         ) +
           `<div class="tools">${button("发送测试请求", "probe", m.id, "btn primary")}${btn("取消", "close")}</div>`,
       );
-    let payload = { id, version: ai.version };
+    let payload = {
+      id,
+      version: ["probe", "delete"].includes(op) ? editor?.version : ai.version,
+    };
+    if (["probe", "delete"].includes(op) && editor?.id !== id)
+      return toast("配置已更新，请重新打开");
     if (op === "save") {
       if (!editor || !$("key")) return;
       const profile = { id: editor.id };

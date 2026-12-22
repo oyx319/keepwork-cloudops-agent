@@ -42,7 +42,17 @@ def inside():
         )
         client.headers.update({"X-CloudOps": "local", "Origin": base})
         assert client.get("/").status_code == 200
-        for js in ["app", "accounts", "operations", "links", "models", "learning", "cost", "tx"]:
+        for js in [
+            "app",
+            "accounts",
+            "operations",
+            "links",
+            "models",
+            "learning",
+            "cost",
+            "tx",
+            "risk",
+        ]:
             assert client.get("/ui/" + js + ".js").status_code == 200
         for _ in range(20):
             sample = client.get("/console/accounts")
@@ -60,6 +70,13 @@ def inside():
             and not links["ai"]["profiles"]
         )
         assert client.post("/console/advice", json={"scope": "all"}).status_code == 409
+        assert client.post("/console/advice/preview", json={}).status_code == 409
+        protocols = client.post("/console/lab/protocols", json={}).raise_for_status().json()
+        assert protocols["offline"] and protocols["passed"] == protocols["total"] == 36
+        matrix = client.post("/console/stream/matrix", json={}).raise_for_status().json()
+        assert matrix["passed"] == matrix["total"] == 64 and not matrix["sent"]
+        assert not client.get("/console/knowledge").raise_for_status().json()["drafts"]
+        assert "as_of" in client.get("/console/costs/progress").raise_for_status().json()
         record = {
             "id": "",
             "base": "https://gateway.example.com/v1",
@@ -95,7 +112,7 @@ def inside():
         test = client.post("/console/learning/verify").raise_for_status().json()
         assert test["passed"] and len(test["details"]) == 10
         packet = client.get("/console/learning/packet").raise_for_status().json()
-        assert "checks" in packet and sum(packet["checks"].values()) >= 28
+        assert "checks" in packet and sum(packet["checks"].values()) >= 40
         assert not client.get("/console/work").raise_for_status().json()["cases"]
         print("Isolated PC console, collector, external settings, Stream and RSI passed.")
 

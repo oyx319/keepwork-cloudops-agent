@@ -86,6 +86,56 @@
 #model-target {
   margin-top: -8px;
 }
+.model-cases {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.stream-grid th,
+.stream-grid td {
+  padding: 8px 6px;
+  text-align: center;
+  font-size: 12px;
+}
+.stream-grid td:first-child,
+.stream-grid th:first-child {
+  text-align: left;
+}
+.stream-grid table {
+  min-width: 360px;
+}
+.model-cases summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.model-cases div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.model-cases span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.model-body {
+  max-height: 40vh;
+  overflow: auto;
+  font:
+    12px/1.7 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f4f7fc;
+  border-radius: 10px;
+  padding: 14px;
+}
+#model-check:empty {
+  display: none;
+}
 .model-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

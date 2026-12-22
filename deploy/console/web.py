@@ -15,7 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from cloudops.app import app, settings
 from cloudops.rsi.knowledge import SKILLS, replay, vectors
 
-from . import advisor, learning, streaming, work
+from . import advisor, drafts, lab, learning, streaming, work
 
 ROOT = Path(__file__).parent
 MARKER = Path("runtime/simulate-until")
@@ -49,6 +49,7 @@ async def pc_lifespan(application):
 app.router.lifespan_context = pc_lifespan
 work.attach(app)
 advisor.attach(app)
+lab.attach(app)
 streaming.attach(app)
 learning.attach(app)
 
@@ -205,35 +206,18 @@ def local_status():
 
 
 @app.get("/console/knowledge")
-def knowledge():
+def knowledge(request: Request):
+    work.require_local(request)
     guides = []
     for rule, description in SKILLS.items():
         guides.append({"rule": rule, "description": description, "content": learning.guide(rule)})
-    drafts = []
-    with app.state.store.tx() as db:
-        reviews = db.execute("""SELECT ref,at,rule FROM audit JOIN incidents ON incidents.id=audit.ref
-            WHERE event='rsi_review' AND account='local-pc' ORDER BY at DESC LIMIT 50""").fetchall()
-    for row in reviews:
-        folder = Path("runtime/drafts") / row["ref"]
-        rule = row["rule"]
-        if rule not in SKILLS:
-            continue
-        skill = folder / "skills" / rule / "SKILL.md"
-        for file in folder.glob("docs/cases/*.md"):
-            drafts.append(
-                {
-                    "id": row["ref"],
-                    "at": row["at"],
-                    "rule": rule,
-                    "skill": skill.read_text(encoding="utf8") if skill.is_file() else "",
-                    "text": file.read_text(encoding="utf8"),
-                }
-            )
-    return {"skills": guides, "drafts": drafts}
+    store = app.state.store
+    return {"skills": guides, "drafts": drafts.listing(store, learning.status(store))}
 
 
 @app.post("/console/replay/{rule}")
-def run_replay(rule: str):
+def run_replay(rule: str, request: Request):
+    work.require_local(request)
     if rule not in SKILLS:
         raise HTTPException(404)
     cases = vectors(rule)

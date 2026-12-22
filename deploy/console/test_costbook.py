@@ -1,10 +1,12 @@
 import asyncio
 import json
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+
+from cloudops.agents.engine import CST
 
 from . import bills, costbook
 from .accounts import Fleet
@@ -37,6 +39,18 @@ def test_rollover():
         "2025-12",
         "2026-01",
     ]
+
+
+def test_time_only_rollover_refreshes_and_keeps_old_evidence(book):
+    now = datetime(2026, 12, 31, 23, 59, 55, tzinfo=CST)
+    assert book.progress(now)["as_of"] != book.progress(now + timedelta(seconds=5))["as_of"]
+    months = bills.periods(now.date())
+    at = int(now.timestamp()) - 8000
+    old = {m: {"at": at, "total": 0} for m in months}
+    snapshot = costbook.dated_history(old, months, now)
+    assert snapshot[months[-1]]["stale"] is True and snapshot[months[-1]]["total"] == 0
+    assert snapshot[months[-2]]["stale"] is False
+    assert "stale" not in old[months[-1]]
 
 
 def test_reconcile():

@@ -2,7 +2,7 @@
 
 ## 从源码检查
 
-使用 Python 3.12、Node 和 Docker。请在仓库根目录用空配置验证，不在 GitHub Runner 中配置任何云账号、AI 或钉钉密钥。
+使用 Python 3.12、Node 22 和支持 Linux AMD64 的 Docker。请在仓库根目录用空配置验证，不在 GitHub Runner 中配置任何云账号、AI 或钉钉密钥。
 
 ```sh
 python -m pip install -r requirements.lock
@@ -10,6 +10,7 @@ python -m pip check
 ruff check cloudops tests deploy
 ruff format --check cloudops tests deploy
 python -m pytest -q
+node --test tests/console.mjs
 python -m cloudops demo
 docker compose -f deploy/compose.pc.yaml config --quiet
 docker build -t keepwork-cloudops-agent:check .
@@ -20,7 +21,9 @@ python deploy/verify_image.py keepwork-cloudops-agent:check
 
 ## 候选版本
 
-Actions 的工作流定义保存在 `deploy/verify.workflow.yml.example`。GitHub 只执行 `.github/workflows/release.yml`，有工作流写入权限的维护者可用模板安装。分支检测、拉取请求和手动检查都只产生临时候选包。构建任务上传镜像包、空配置、Compose、版本清单和校验文件。第二个干净的 Runner 校验任务输出的清单摘要，恢复同一镜像，再运行隔离测试。
+当前工作流是 [CloudOps release](../.github/workflows/release.yml)，可在 [GitHub Actions](https://github.com/oyx319/keepwork-cloudops-agent/actions/workflows/release.yml) 查看。`deploy/verify.workflow.yml.example` 是同内容的恢复副本，测试会检查两者一致。
+
+推送到 `main` 和 `ci/cloudops-validation`、向主分支发起拉取请求或手动检查都会构建临时候选包。构建任务运行 Python 测试、前端逻辑测试和隔离启动检查，上传镜像包、空配置、Compose、版本清单和校验文件，保留 5 天。第二个干净的 Runner 校验构建任务输出的清单摘要，恢复镜像，再运行隔离测试。随后使用虚拟版本号预演发布文件选择，预演不会创建标签或发布内容。
 
 本机也可以使用同一套脚本。请从干净的提交构建，以便版本号对应实际源码。预览示例使用 PowerShell。
 
@@ -32,7 +35,25 @@ $hash = (Get-FileHash -LiteralPath "dist/$rev/SHA256SUMS" -Algorithm SHA256).Has
 .venv/Scripts/python.exe deploy/release_bundle.py restore $rev "dist/$rev" --manifest $hash
 ```
 
-验证远端下载的包时，应从可信构建记录获取清单摘要。不要只信任同一下载包内的摘要。验证完成后，设置 `CLOUDOPS_IMAGE=keepwork-cloudops-agent:<完整提交号>`，用发布包内的 compose.pc.yaml 启动隔离预览。
+## 在 PC 上验证 GitHub 候选包
+
+切换至已审核的目标提交，使用登录过的 GitHub CLI。下列 PowerShell 示例选择该提交在主分支上最近一次成功的推送。下载工具拒绝外部仓库、拉取请求、过期制品和其他提交。下载目录必须尚不存在。首次运行后可重复使用已核验的目录。
+
+```powershell
+$rev = git rev-parse HEAD
+$run = gh run list --repo oyx319/keepwork-cloudops-agent --workflow release.yml --commit $rev --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+if (-not $run) { throw "No successful push build" }
+$dir = "dist/run-$run"
+.venv/Scripts/python.exe deploy/fetch_candidate.py $run $rev $dir
+if ($LASTEXITCODE) { throw "Candidate verification failed" }
+$manifest = Read-Host "Enter the Manifest SHA256 from the verified build log"
+.venv/Scripts/python.exe deploy/release_bundle.py restore $rev $dir --manifest $manifest
+if ($LASTEXITCODE) { throw "Restore failed" }
+```
+
+下载工具比对 GitHub 制品摘要和体积，从对应构建日志读取 `manifest sha256`，再验证精确文件列表、每个文件摘要和源代码中的空配置。恢复会载入同名提交标签，若本机已有不同构建，请先保留原镜像标签。验证器同时支持以索引、清单或配置摘要标识镜像的 Docker 存储。它检查 OCI 内容、提交标签、平台和有序文件系统层，再用临时网络与空数据启动。任一环节失败应保留正在使用的版本。
+
+隔离验证成功后设置 `CLOUDOPS_IMAGE=keepwork-cloudops-agent:<完整提交号>`，可用包内的 `compose.pc.yaml` 启动独立预览。已有本机开发环境应保留自己的 Compose 项目名和数据卷，核实绑定挂载是否覆盖镜像内的代码。工作流没有本机 Docker 的访问权限。
 
 ## 正式发布与回退
 

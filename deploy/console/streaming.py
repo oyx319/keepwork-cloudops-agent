@@ -14,7 +14,7 @@ from fastapi import HTTPException, Request
 from cloudops.policies.access import can_read, require, verify_sender
 from cloudops.store import encode
 
-from . import work
+from . import channel, work
 
 ROLES = ("viewer", "ops", "finance", "admin")
 SIMULATIONS = (
@@ -28,6 +28,12 @@ SIMULATIONS = (
     "过期消息",
     "重复回调",
     "云端变更",
+    "未授权员工",
+    "未来消息",
+    "含费用告警",
+    "过期账单",
+    "采集暂停",
+    "非文本消息",
 )
 LABELS = {"xiong1": "腾讯云一号", "xiong2": "腾讯云二号", "volc": "火山引擎", "qiniu": "七牛云"}
 DENIAL = "身份、权限或请求校验未通过"
@@ -38,6 +44,38 @@ HELP = "可用指令为 概览、账单、风险，后接账号别名。跟进 �
 
 def allowed(cfg, actor, name, kind):
     return can_read(cfg, actor, {"account": name, "category": kind})
+
+
+def validate_users(cfg):
+    tenant = cfg.get("corp")
+    users = cfg.get("users")
+    if (
+        not isinstance(tenant, str)
+        or not tenant.strip()
+        or tenant == "replace-me"
+        or not isinstance(users, dict)
+    ):
+        raise ValueError("missing tenant or role mapping")
+    admin = False
+    for actor, user in users.items():
+        if (
+            not isinstance(actor, str)
+            or not actor.strip()
+            or not isinstance(user, dict)
+            or user.get("role") not in ROLES
+        ):
+            raise ValueError("invalid Stream principal")
+        admin |= user["role"] == "admin"
+        accounts = user.get("accounts", [])
+        if (
+            not isinstance(accounts, list)
+            or any(a not in work.ACCOUNTS for a in accounts)
+            or (user["role"] != "admin" and not accounts)
+            or type(user.get("cost", False)) is not bool
+        ):
+            raise ValueError("invalid Stream scope")
+    if not admin:
+        raise ValueError("missing administrator")
 
 
 class Router:
@@ -125,7 +163,7 @@ class Router:
         if op == "账单":
             month = data["months"][-1]
             h = a["history"].get(month, {})
-            if h.get("total") is None or h.get("error"):
+            if h.get("total") is None or h.get("error") or h.get("stale"):
                 return name + " 本月账单暂不可用"
             return f"{name} {month} 已出账金额 ¥{h['total'] / 100:.2f}，月末按最终结算核对"
         if op == "概览":
@@ -199,21 +237,22 @@ async def direct_reply(payload, text):
     async with httpx.AsyncClient(timeout=6, trust_env=False, follow_redirects=False) as c:
         res = await c.post(url, json={"msgtype": "text", "text": {"content": text}})
         res.raise_for_status()
-        if res.json().get("errcode") != 0:
+        receipt = res.json()
+        if not isinstance(receipt, dict) or receipt.get("errcode") != 0:
             raise ValueError("delivery not confirmed")
 
 
 def subscribe(app):
     cfg = app.state.cfg
+    state = app.state.stream_state = {"mode": "local", "failures": 0, "connected_at": None}
     # Deliberately separate opt-in. Never drain the main agent's historical notice queue.
     if cfg.get("console_stream") is not True:
         return None
     if cfg.get("dingtalk") or cfg.get("live_actions") or cfg.get("stream_replies") is not True:
         raise ValueError("require isolated read-only session and explicit replies")
-    if cfg.get("corp") in (None, "", "replace-me") or not any(
-        u.get("role") == "admin" for u in cfg.get("users", {}).values()
-    ):
-        raise ValueError("missing tenant or role mapping")
+    validate_users(cfg)
+    if not all(os.environ.get(k, "").strip() for k in ("DING_CLIENT_ID", "DING_CLIENT_SECRET")):
+        raise ValueError("missing Stream identity")
     client = ding.DingTalkStreamClient(
         ding.Credential(os.environ["DING_CLIENT_ID"], os.environ["DING_CLIENT_SECRET"])
     )
@@ -221,7 +260,8 @@ def subscribe(app):
     client.register_callback_handler(
         ding.ChatbotMessage.TOPIC, Handler(Router(cfg, app.state.store, work.costs), direct_reply)
     )
-    return asyncio.create_task(client.start())
+    state["mode"] = "connecting"
+    return asyncio.create_task(channel.listen(client, state))
 
 
 async def replay(scenario, role):
@@ -239,6 +279,12 @@ async def replay(scenario, role):
             "inventory": {"at": 1893456000},
             "assets": [{"id": ref, "level": 3, "warnings": [{"kind": "到期", "level": 3}]}],
         }
+        if scenario == "含费用告警":
+            a["assets"][0]["warnings"].append({"kind": "费用", "level": 2})
+        elif scenario == "过期账单":
+            a["history"]["2030-01"]["stale"] = True
+        elif scenario == "采集暂停":
+            a["paused"] = True
         return {"months": ["2030-01"], "accounts": {"xiong1": a, "xiong2": a}}
 
     async def capture(payload, answer):
@@ -253,14 +299,16 @@ async def replay(scenario, role):
         "重复回调": "跟进 " + ref,
         "跨账号": "风险 xiong2",
         "云端变更": "续费 xiong1",
+        "含费用告警": "风险 xiong1",
+        "过期账单": "账单 xiong1",
     }
     payload = {
         "senderCorpId": "invalid" if scenario == "身份不符" else "sandbox",
-        "senderStaffId": "tester",
+        "senderStaffId": "outsider" if scenario == "未授权员工" else "tester",
         "conversationType": "2" if scenario == "群消息" else "1",
         "msgId": "demo",
-        "msgtype": "text",
-        "createAt": int(time.time() - (601 if scenario == "过期消息" else 0)) * 1000,
+        "msgtype": "picture" if scenario == "非文本消息" else "text",
+        "createAt": int(time.time() + {"过期消息": -601, "未来消息": 601}.get(scenario, 0)) * 1000,
         "text": {"content": commands.get(scenario, "概览 xiong1")},
     }
     # Exercise the SDK dispatcher and its protocol acknowledgment, entirely in memory.
@@ -297,6 +345,77 @@ async def replay(scenario, role):
     }
 
 
+def expected(scenario, role):
+    ops, finance, health, admin = (
+        role in ("ops", "admin"),
+        role in ("finance", "admin"),
+        role != "finance",
+        role == "admin",
+    )
+    # Check the observed answer against an independent permission table, not router flags.
+    return {
+        "概览": "只读采集已启用" if health else DENIAL,
+        "账单": "123.45" if finance else DENIAL,
+        "风险": "高风险 1 项" if ops else DENIAL,
+        "跟进": "已登记跟进" if ops else DENIAL,
+        "群消息": "仅支持企业内授权单聊",
+        "跨账号": "高风险 1 项" if admin else DENIAL,
+        "身份不符": DENIAL,
+        "过期消息": DENIAL,
+        "重复回调": REPEAT,
+        "云端变更": READ_ONLY,
+        "未授权员工": DENIAL,
+        "未来消息": DENIAL,
+        "含费用告警": "高风险 1 项" if admin else "高风险 0 项" if ops else DENIAL,
+        "过期账单": "暂不可用" if finance else DENIAL,
+        "采集暂停": "采集暂停" if health else DENIAL,
+        "非文本消息": HELP,
+    }[scenario]
+
+
+async def matrix():
+    rows = []
+    for scenario in SIMULATIONS:
+        checks = []
+        for role in ROLES:
+            item = await replay(scenario, role)
+            want = expected(scenario, role)
+            local = scenario in ("跟进", "重复回调") and role in ("ops", "admin")
+            ok = (
+                want in item["reply"]
+                and not item["sent"]
+                and item["simulated"]
+                and item["local_changes"] == int(local)
+                and item["acks"] == (2 if scenario == "重复回调" else 1)
+                and ("123.45" in item["reply"])
+                == (scenario == "账单" and role in ("admin", "finance"))
+                and ("b" * 32 in item["reply"]) == (want == "高风险 1 项")
+            )
+            label = (
+                "拒绝"
+                if want == DENIAL
+                else "拦截"
+                if want == READ_ONLY
+                else "已隐藏"
+                if want == "高风险 0 项"
+                else "去重"
+                if scenario == "重复回调"
+                else "跟进"
+                if local
+                else "提示"
+                if scenario in ("群消息", "非文本消息", "过期账单", "采集暂停")
+                else "允许"
+            )
+            checks.append({"role": role, "passed": ok, "label": label})
+        rows.append({"scenario": scenario, "checks": checks})
+    return {
+        "rows": rows,
+        "passed": sum(c["passed"] for r in rows for c in r["checks"]),
+        "total": len(SIMULATIONS) * len(ROLES),
+        "sent": False,
+    }
+
+
 def attach(app):
     @app.get("/console/links")
     async def links(request: Request):
@@ -307,9 +426,23 @@ def attach(app):
             "ding": {
                 "scenarios": SIMULATIONS,
                 "roles": ROLES,
-                "mode": "local" if task is None else "stopped" if task.done() else "subscribed",
+                **app.state.stream_state,
+                "mode": "local"
+                if task is None
+                else "stopped"
+                if task.done()
+                else app.state.stream_state["mode"],
             },
         }
+
+    @app.post("/console/stream/matrix")
+    async def controls(request: Request):
+        if await work.body(request):
+            raise HTTPException(400)
+        result = await matrix()
+        with app.state.store.tx() as db:
+            work.log(db, "本地权限回放 · " + str(result["passed"]) + "/" + str(result["total"]))
+        return result
 
     @app.post("/console/stream/replay")
     async def dry_run(request: Request):

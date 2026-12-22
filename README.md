@@ -13,6 +13,8 @@ docker compose -f deploy/compose.pc.yaml up -d --wait
 
 打开[运营总览](http://127.0.0.1:8080/#overview)。与已有后台并行体验时先设置环境变量 `CLOUDOPS_PORT=18080`，使用独立的 Compose 项目和数据卷。请阅读[本机配置与隐私边界](docs/pc-console.md)。
 
+从[服务健康](http://127.0.0.1:8080/#health)核验账单和实例覆盖。在[AI 与钉钉](http://127.0.0.1:8080/#links)运行无密钥协议自检和权限矩阵。在[RSI 自我改进](http://127.0.0.1:8080/#rsi)查看回放、草案和个人知识库回执。GitHub Actions 的构建、下载、恢复和正式发布条件见[验证手册](docs/verification.md)。
+
 ## 五分钟验证
 
 在仓库根目录使用 Python 3.12。以下为 Windows PowerShell 命令。Linux 使用 `.venv/bin/python`。

@@ -13,12 +13,63 @@ export function learningPanel({
   open,
   render,
   toast,
+  drawer,
 }) {
   let state,
     loading = false,
     last = 0;
   const actionButton = (text, action, c = "btn") =>
     btn(text, "learn-" + action, "", c);
+  const statuses = {
+    pending: ["待审核", "blue"],
+    candidate: ["已保留候选", "green"],
+    returned: ["已退回", "gray"],
+  };
+  function badge(d) {
+    const [label, color] = statuses[d.state] || statuses.pending;
+    return pill(d.changed ? "变更待复核" : label, d.changed ? "orange" : color);
+  }
+  const key = (d) => [d.id, d.digest, d.version].join(".");
+  function controls(d) {
+    const decision = (label, state, style = "btn") =>
+      btn(label, "draft-" + state, key(d), style);
+    const pending = d.state === "pending";
+    const actions = pending
+      ? (d.ready
+          ? decision("保留为本机候选", "candidate", "btn primary")
+          : "") + decision("退回", "returned")
+      : decision("重新审核", "pending");
+    const check = d.valid ? "草案、技能和正反样本一致" : "未通过文件核对";
+    return `<div class="stack"><div class="line">${badge(d)}<small>${d.reviewed ? time(d.reviewed) : check}</small></div>${d.issue ? soft("暂不能保留候选", esc(d.issue)) : ""}
+      <small>审核绑定此版本的三个文件。保留候选会在本机保存副本，不会替换运行中的技能、修改云资源或发布到 GitHub 和知识库。</small>
+      <div class="tools">${actions}</div></div>`;
+  }
+  async function decide(drafts, token, state) {
+    const d = drafts.find((x) => key(x) === token);
+    if (!d) {
+      toast("审核状态已变，请重新打开草案");
+      return;
+    }
+    const r = await fetch(
+      "/console/learning/drafts/" + encodeURIComponent(d.id),
+      {
+        method: "POST",
+        headers: { "X-CloudOps": "local", "Content-Type": "application/json" },
+        body: JSON.stringify({ version: d.version, digest: d.digest, state }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    const result = await r.json();
+    if (drawer.querySelector('[data-act="draft-' + state + '"]'))
+      drawer.close();
+    toast(
+      r.ok
+        ? statuses[result.state][0] + " · 仅本机记录"
+        : typeof result.detail === "string"
+          ? result.detail
+          : "请刷新后重试",
+    );
+  }
   async function load(force = false) {
     if (loading || (!force && state && Date.now() - last < 13000)) return false;
     try {
@@ -106,5 +157,5 @@ export function learningPanel({
       render();
     }
   }
-  return { load, mark, header, action };
+  return { load, mark, header, action, badge, controls, decide };
 }

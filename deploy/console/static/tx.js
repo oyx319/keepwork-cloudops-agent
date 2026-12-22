@@ -1,3 +1,10 @@
+import {
+  windows,
+  windowOf,
+  expiring as due,
+  csvCell,
+  usableBill,
+} from "./risk.js";
 import { accountKeys as keys } from "./operations.js";
 const actualState = (a) =>
   a.evidence === "实例清单"
@@ -57,8 +64,6 @@ const money = (n) =>
       });
 const uniq = (arr) =>
   [...new Set(arr)].sort((a, b) => a.localeCompare(b, "zh"));
-const due = (r) =>
-  r.days != null && r.days <= 30 && r.warnings.some((w) => w.kind === "到期");
 const has = (r, kind) => r.warnings.some((w) => w.kind === kind);
 const markKey = (r) => "cloudops.tx.v1." + r.id;
 const legacy = (r) => !!localStorage.getItem(markKey(r));
@@ -85,6 +90,8 @@ const makeFilters = (marked) => ({
   关注: (r) => r.level === 1,
   全部记录: () => true,
   有费用或续费: (r) => r.direct,
+  已匹配实例清单: (r) => r.direct && r.coverage === "instance",
+  付费项待核实: (r) => r.direct && r.coverage === "finance",
   仅历史账单: (r) => r.evidence === "历史账单",
   仅财务记录: (r) => !["实例清单", "续费清单"].includes(r.evidence),
   仅本月消耗: (r) => r.evidence === "本月消耗",
@@ -92,6 +99,10 @@ const makeFilters = (marked) => ({
   高风险: (r) => r.level === 3,
   需复核: (r) => r.level === 2,
   "30 天内到期": due,
+  ...Object.fromEntries(
+    windows.map((label) => [label, (r) => windowOf(r) === label]),
+  ),
+  待人工续费确认: (r) => due(r) && r.renewal !== "自动续费",
   费用增加: (r) => has(r, "费用"),
   低负载主机: low,
   优化建议: (r) => has(r, "优化"),
@@ -117,12 +128,17 @@ export function txPanel(
     icon,
     time,
     render,
+    toast,
   },
   book,
   work,
 ) {
   const marked = (r) => work.tracked(r) || legacy(r);
   const filters = makeFilters(marked);
+  let selected;
+  function focus(route, group) {
+    if (Object.hasOwn(filters, group)) selected = { route, group };
+  }
   let page,
     filter,
     data,
@@ -139,7 +155,7 @@ export function txPanel(
   const available = (idx) => (idx < 0 ? [0, 1, 2, 3] : [idx]);
   const list = (idx) =>
     available(idx).flatMap((i) =>
-      (book.snapshot().data?.accounts[keys[i]].assets || []).map((a) => ({
+      (book.snapshot().data?.accounts[keys[i]]?.assets || []).map((a) => ({
         ...a,
         idx: i,
       })),
@@ -156,9 +172,7 @@ export function txPanel(
     n: 0,
   });
   const amount = (r, m) =>
-    data.accounts[keys[r.idx]].history[m]?.total == null
-      ? null
-      : (r.bills[m] ?? 0);
+    !usableBill(data.accounts[keys[r.idx]], m) ? null : (r.bills[m] ?? 0);
   const half = (r) =>
     data.months.slice(0, -1).some((m) => amount(r, m) != null)
       ? sum(data.months.slice(0, -1), (m) => amount(r, m))
@@ -268,7 +282,7 @@ export function txPanel(
               " · " +
               (a.paused ? "已暂停" : s.at ? time(s.at) : "待采集"),
             "已采集 " +
-              data.months.filter((m) => a.history[m]?.total != null).length +
+              data.months.filter((m) => usableBill(a, m)).length +
               " / 7 期，共 " +
               list.length +
               " 条财务记录。" +
@@ -286,7 +300,7 @@ export function txPanel(
     )}。其中 ${list.filter((r) => r.cpu).length} 台 CVM 有 CPU 样本。</p>
     ${namesOfKeys.length ? `<p class="bad">${esc(namesOfKeys.map((k) => k + " " + s.failures[k]).join(" · "))}</p>` : ""}
     <p>地域清单（${s.regions.length}） · ${esc(s.regions.join("、"))}</p>
-    <p>最近六个完整月与本月，已核对 ${data.months.filter((m) => a.history[m]?.total != null && !a.history[m].error).length} / 7 期。月度精度和对账差额合计 ${money(sum(Object.values(a.adjustments || {}), (x) => x))}，单列在成本分析中。</p></div>`;
+    <p>最近六个完整月与本月，已核对 ${data.months.filter((m) => usableBill(a, m)).length} / 7 期。月度精度和对账差额合计 ${money(sum(Object.values(a.adjustments || {}), (x) => x))}，单列在成本分析中。</p></div>`;
       })
       .join("");
     open(
@@ -324,8 +338,7 @@ export function txPanel(
         ...data.months.map((m) => money(totals(list, m))),
       ]);
     });
-    const collected = (m) =>
-      accounts.filter(([, a]) => a.history[m]?.total != null);
+    const collected = (m) => accounts.filter(([, a]) => usableBill(a, m));
     lines.push(
       row([
         "精度与对账差额",
@@ -390,9 +403,7 @@ export function txPanel(
     const total = shown.some((r) => amount(r, period) != null)
       ? sum(shown, (r) => amount(r, period))
       : null;
-    const part = accounts.some(
-      ([, a]) => a.history[period]?.total == null || a.history[period]?.error,
-    );
+    const part = accounts.some(([, a]) => !usableBill(a, period));
     const rows = shown.slice(state.n * 12, state.n * 12 + 12).map((a, i) => {
       const index = i + state.n * 12;
       const id = `<span class="tx-id"><b>${esc(a.name || a.ref)}</b><small>${esc(a.product)} · ${names[a.idx]} / ${esc(a.region)}</small></span>`;
@@ -425,7 +436,7 @@ export function txPanel(
             ? period + " 风险提示 本月消耗 到期日"
             : "风险依据 状态 到期日 " + period;
     return (
-      `<div class="tx-sub"><span>${shown.length} 项 · ${period} ${part ? "可用账单" : "筛选小计"} <b>${money(total)}</b>${page !== "events" && shown.length === items.length && total != null ? " · 另计精度与对账差额 " + money(sum(accounts, ([, a]) => a.adjustments?.[period])) : ""}</span><small>${byPage[page][2]}</small></div>` +
+      `<div class="tx-sub"><span>${shown.length} 项 · ${period} ${part ? "可用账单" : "筛选小计"} <b>${money(total)}</b>${page !== "events" && shown.length === items.length && total != null ? " · 另计精度与对账差额 " + money(sum(accounts, ([, a]) => (usableBill(a, period) ? a.adjustments?.[period] : 0))) : ""}</span><small>${byPage[page][2]}</small></div>` +
       table("资源与地域 " + cols + " 明细", rows) +
       `<div class="costpager"><small>每页 12 项 · 金额单位为元</small><div class="tools"><button class="btn" aria-label="上一页资源" data-act="tx-page" data-id="-1" ${state.n ? "" : "disabled"}>${icon("chevron-left")}</button>${state.n + 1} / ${pages}<button class="btn" aria-label="下一页资源" data-act="tx-page" data-id="1" ${state.n + 1 >= pages ? "disabled" : ""}>${icon("chevron-right")}</button></div></div>`
     );
@@ -492,6 +503,59 @@ export function txPanel(
           : ""),
     );
   }
+  function exportRisks() {
+    if (!shown.length) return toast("所选范围没有风险记录");
+    const first = [
+      "云账号",
+      "地域",
+      "产品",
+      "资源或计费标识",
+      "记录来源",
+      "付费或续费",
+      "风险级别",
+      "风险类别",
+      "风险依据",
+      "核查建议",
+      "到期日",
+      "续费方式",
+      "本机进度",
+      "采集时间",
+      "快照状态",
+    ];
+    const rows = shown.map((r) => {
+      const acct = data.accounts[keys[r.idx]];
+      const source = acct.inventory;
+      return [
+        names[r.idx],
+        r.region,
+        r.product,
+        r.ref,
+        r.evidence,
+        r.direct ? "是" : "否",
+        labels[r.level],
+        r.warnings.map((w) => w.kind).join(" / "),
+        r.warnings.map((w) => w.title).join(" / "),
+        r.warnings.map((w) => w.action).join(" / "),
+        r.expire || "",
+        r.renewal,
+        work.stageTitle(r),
+        source?.at ? time(source.at) : "",
+        acct.paused ? "已暂停" : r.stale ? "需复查" : "按可用证据",
+      ];
+    });
+    const csv = [first, ...rows]
+      .map((row) => row.map(csvCell).join(","))
+      .join("\r\n");
+    const href = URL.createObjectURL(
+      new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = "cloudops-risks-" + data.months.at(-1) + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 3000);
+    toast("已导出当前筛选的 " + shown.length + " 条记录，请妥善保管");
+  }
   function view(p, idx) {
     const s = book.snapshot();
     data = s.data;
@@ -509,6 +573,11 @@ export function txPanel(
       filter = idx;
       state = def();
       expanded = false;
+    }
+    if (selected?.route === p) {
+      state = { ...def(), group: selected.group };
+      if (p === "life") state.sort = "到期时间";
+      selected = null;
     }
     period = p === "cost" ? s.period : data.months.at(-2);
     accounts = available(idx).map((i) => [i, data.accounts[keys[i]]]);
@@ -528,8 +597,7 @@ export function txPanel(
               i === 3 &&
               m === data.months.at(-1) &&
               a.history[m]?.error === "账单未出或无明细"
-            ) &&
-            (a.history[m]?.total == null || a.history[m]?.error),
+            ) && !usableBill(a, m),
         ),
     );
     const disabled = accounts.some(
@@ -585,7 +653,7 @@ export function txPanel(
     const mini = `<div class="tx-banner card"><div><h2>多云资源与计费项</h2><small>${scan} · ${items.filter((r) => r.direct).length} 项有费用或续费${s.offline || issue ? " · " + partial : ""}</small></div><div class="tools">${alert}${button(expanded ? "收起清单" : "查看清单", "toggle", "", "btn")}</div></div>`;
     const compact = ["cost", "overview", "health"].includes(p);
     if (compact && !expanded) return mini;
-    const scope = `<div class="tx-scope"><span>${scan}　${partial}</span>${button("覆盖范围与规则", "coverage")}</div>`;
+    const scope = `<div class="tx-scope"><span>${scan}　${partial}</span><span class="tools">${button("覆盖范围与规则", "coverage")}${button(icon("download") + "导出筛选结果", "export")}</span></div>`;
     return (
       (compact ? mini : "") +
       `<div class="stack tx-block">${summary()}${card((idx < 0 ? "多云" : names[idx]) + " · " + byPage[page][0], scope + regionalCosts() + controls() + '<div id="tx-results">' + body() + "</div>", `<div class="tools">${!compact ? btn(icon("refresh-cw") + (data.queued || data.active.length ? "同步中" : "同步资源"), "cost-sync", "", "btn") : ""}</div>`)}</div>`
@@ -597,6 +665,8 @@ export function txPanel(
   }
   function action(op, id) {
     switch (op) {
+      case "export":
+        return exportRisks();
       case "detail":
         return detail(shown[+id]);
       case "search":
@@ -673,5 +743,5 @@ export function txPanel(
       render();
     }
   });
-  return { view, action, urgent, results, detail };
+  return { view, action, urgent, results, detail, focus };
 }

@@ -13,7 +13,7 @@ from cloudops.agents.engine import CST
 from cloudops.rsi import knowledge
 from cloudops.store import encode
 
-from . import governance, work
+from . import advisor, costbook, drafts, governance, work
 from .catalog import CATALOG, SCHEMA, catalog_version
 
 DDL = """
@@ -30,11 +30,11 @@ ROOT = Path("skills")
 
 def setup(store):
     with store.tx() as db:
-        db.executescript(DDL)
+        db.executescript(DDL + drafts.DDL)
 
 
 def code_version():
-    paths = [Path(m.__file__) for m in (knowledge, rules, governance)]
+    paths = [Path(m.__file__) for m in (knowledge, rules, governance, advisor, costbook, drafts)]
     paths.append(Path(__file__))
     return [hashlib.sha256(path.read_text(encoding="utf8").encode()).hexdigest() for path in paths]
 
@@ -67,6 +67,12 @@ def extra_controls():
         ("idle", "峰值保留", {"state": "RUNNING", "cpu": {"p95": 6, "peak": 76}}, "CVM", "", 0),
         ("idle", "低负载", {"state": "RUNNING", "cpu": {"p95": 6, "peak": 17}}, "CVM", "优化", 2),
         ("capacity", "样本缺失", {"state": "RUNNING"}, "CVM", "核验", 1),
+        ("idle", "峰值边界", {"state": "RUNNING", "cpu": {"p95": 10, "peak": 30}}, "CVM", "", 0),
+        ("expiry", "今日已到期", {"expire": "2030-01-01 09:59"}, "CVM", "到期", 3),
+        ("expiry", "第七天", {"expire": "2030-01-08 12:00"}, "CVM", "到期", 3),
+        ("expiry", "第八天", {"expire": "2030-01-09 12:00"}, "CVM", "到期", 2),
+        ("expiry", "第三十天", {"expire": "2030-01-31 12:00"}, "CVM", "到期", 2),
+        ("expiry", "超过三十天", {"expire": "2030-02-01 12:00"}, "CVM", "", 0),
         (
             "capacity",
             "持续高峰",
@@ -82,6 +88,51 @@ def extra_controls():
         a = governance.identify({}, inventory, dates, now)["assets"][0]
         result = (a["warnings"] or [{}])[0].get("kind", "")
         yield rule, label, (result, a["level"]) == (kind, level)
+
+    for amount, stale, expected, label in [
+        (20000, False, True, "可比账期"),
+        (20000, True, False, "过期账期"),
+        (19999, False, False, "金额边界"),
+    ]:
+        history = {
+            m: {"total": v, "lines": [["服务", "group", "计费项", v, ""]]}
+            for m, v in zip(dates, [10000, amount], strict=False)
+        }
+        history[dates[0]]["stale"] = stale
+        asset = governance.identify(history, {}, dates, now, provider="volc")["assets"][0]
+        yield "trend", label, any(w["kind"] == "费用" for w in asset["warnings"]) == expected
+    yield (
+        "alert",
+        "计费分组",
+        asset["coverage"] == "finance" and asset["level"] == 1 and not asset.get("state"),
+    )
+
+    month = dates[-1]
+    accounts = {
+        n: {
+            "history": {month: {"total": 100, "at": int(now.timestamp())}},
+            "assets": [asset],
+            "enabled": True,
+        }
+        for n in work.ACCOUNTS
+    }
+    data = {
+        "accounts": accounts,
+        "months": dates,
+        "budgets": {
+            "plans": {"default": {"warning": 80, "limits": {"company": 500, "xiong1": 125}}}
+        },
+    }
+    yield "budget", "公司与账号独立", advisor.evidence(data)["facts"]["风险类别"].get("预算") == 2
+    a = accounts["xiong2"]
+    a["history"][month]["at"] = int(now.timestamp()) - 8000
+    a["history"] = costbook.dated_history(a["history"], dates, now)
+    facts = advisor.evidence(data)["facts"]
+    yield (
+        "budget",
+        "过期账号不参与合计",
+        facts["风险类别"].get("预算") == 1 and facts["未取得本月有效账单的账号"] == 1,
+    )
 
 
 def verify(store):
@@ -135,6 +186,9 @@ def status(store):
         ]
         row = db.execute("SELECT * FROM console_regressions ORDER BY seq DESC LIMIT 1").fetchone()
         receipt = db.execute("SELECT at FROM console_sync WHERE revision=?", (digest,)).fetchone()
+        reviewed = db.execute("SELECT COALESCE(MAX(seq),0) FROM console_draft_reviews").fetchone()[
+            0
+        ]
     valid = bool(row and row["revision"] == digest and CODE == code_version())
     details = json.loads(row["report"]) if valid else {}
     good = (
@@ -146,6 +200,7 @@ def status(store):
         "current": valid,
         "passed": good,
         "details": details,
+        "review_version": reviewed,
         "synced": receipt["at"] if good and receipt else 0,
     }
 
@@ -177,6 +232,12 @@ def confirm(store, payload):
 
 
 def attach(app):
+    @app.post("/console/learning/drafts/{ref}")
+    async def review(ref: str, request: Request):
+        payload = await work.body(request)
+        store = app.state.store
+        return drafts.decide(store, ref, payload, status(store))
+
     @app.get("/console/learning")
     def latest(request: Request):
         work.require_local(request)

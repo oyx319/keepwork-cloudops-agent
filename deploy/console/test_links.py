@@ -147,8 +147,17 @@ def test_model_integration_and_cache(protocol, tmp_path):
         await a.configure("activate", {"version": 2, "id": key})
         assert (await a.status())["ready"]
         a = advisor.Advisor(tmp_path, httpx.MockTransport(mock))
-        assert (await a.explain(info))["ok"]
-        assert (await a.explain(info))["cached"] and len(seen) == 2
+        preview = a.preview(info)
+        assert preview["ready"] and len(seen) == 1 and "credential" not in str(preview)
+        for current, stamp in [
+            (info, None),
+            (advisor.evidence(example(), "c" * 32), preview["stamp"]),
+        ]:
+            with pytest.raises(advisor.HTTPException) as err:
+                await a.explain(current, stamp)
+            assert err.value.status_code == 409 and len(seen) == 1
+        assert (await a.explain(info, preview["stamp"]))["ok"]
+        assert (await a.explain(info, preview["stamp"]))["cached"] and len(seen) == 2
         await a.configure("disable", {"version": 3, "id": key})
         assert not (await a.explain(info))["ok"]
         await a.configure("delete", {"version": 4, "id": key})

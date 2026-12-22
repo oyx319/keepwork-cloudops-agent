@@ -9,7 +9,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from verify_image import smoke
+if __package__:
+    from .image_identity import check_loaded, inspect_archive
+    from .verify_image import smoke
+else:
+    from image_identity import check_loaded, inspect_archive
+    from verify_image import smoke
 
 ALLOW = {"image.tar.gz", "compose.pc.yaml", "pc.example.json", "release.json"}
 
@@ -66,19 +71,31 @@ def verify(root, commit, manifest):
         raise ValueError("Invalid release checksum")
     info = json.loads((root / "release.json").read_bytes())
     if (
-        info["commit"] != commit
+        not isinstance(info, dict)
+        or info.keys() != {"commit", "image", "digest"}
+        or info["commit"] != commit
         or info["image"] != image
+        or not isinstance(info["digest"], str)
         or not re.fullmatch("sha256:[0-9a-f]{64}", info["digest"])
     ):
         raise ValueError("Unexpected artifact identity")
-    return info
+    for name in ("compose.pc.yaml", "pc.example.json"):
+        if (root / name).read_text(encoding="utf8") != Path(__file__).with_name(name).read_text(
+            encoding="utf8"
+        ):
+            raise ValueError("Configuration differs from the reviewed source")
+    identity = inspect_archive(root / "image.tar.gz", image, commit, info["digest"])
+    return {**info, **identity}
 
 
 def restore(root, commit, manifest):
     info = verify(root, commit, manifest)
     subprocess.run(["docker", "image", "load", "--input", str(root / "image.tar.gz")], check=True)
-    if image_id(info["image"]) != info["digest"]:
-        raise ValueError("Wrong image ID")
+    [actual] = json.loads(subprocess.check_output(["docker", "image", "inspect", info["image"]]))
+    check_loaded(info, actual)
+    print(
+        "Verified image configuration and", len(info["diff_ids"]), "layers", info["config_digest"]
+    )
     smoke(info["image"])
     print("Verified restored image for", commit)
 

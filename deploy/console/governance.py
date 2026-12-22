@@ -169,6 +169,17 @@ def assess(a, history, months, now):
         else "历史账单"
     )
     a["direct"] = any(a["bills"].values()) or bool(a.get("used")) or "续费" in sources
+    a["coverage"] = "instance" if live else "renewal" if "续费" in sources else "finance"
+    if (
+        a["direct"]
+        and a["coverage"] == "finance"
+        and "消耗" not in sources
+        and not any(
+            amount and not history[m].get("error") and not history[m].get("stale")
+            for m, amount in a["bills"].items()
+        )
+    ):
+        a["stale"] = True
     fiscal = a["provider"] != "tencent" and not live
     if (
         fiscal
@@ -243,6 +254,13 @@ def assess(a, history, months, now):
             risk(1, "核验", "缺少到期日", "确认资源是否有效、是否包含在其他套餐以及续费方式。")
     if a.get("stale"):
         risk(2, "核验", "采集未完成", "部分字段来自上次快照，重新同步后复核。")
+    if fiscal and a["direct"] and not a.get("stale"):
+        risk(
+            1,
+            "核验",
+            "仅有财务证据",
+            "核对对应产品与计费分组。没有实例清单，无法确认运行状态、到期时间或闲置情况。",
+        )
     if not live and "续费" not in sources and not fiscal:
         if a["evidence"] == "历史账单":
             risk(
@@ -295,7 +313,9 @@ def assess(a, history, months, now):
             risk(2, "性能", "CPU 持续高负载", "检查应用与队列延迟，评估容量与弹性空间。")
     for m, prior in [(months[-2], months[-3]), (current, months[-2])]:
         if not all(
-            history.get(p, {}).get("total") is not None and not history[p].get("error")
+            history.get(p, {}).get("total") is not None
+            and not history[p].get("error")
+            and not history[p].get("stale")
             for p in (prior, m)
         ):
             continue

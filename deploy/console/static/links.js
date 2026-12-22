@@ -31,6 +31,8 @@ export function integrations(
     toast,
     soft,
     fields,
+    table,
+    row,
   },
   work,
 ) {
@@ -38,6 +40,7 @@ export function integrations(
     offline = false,
     role = "ops",
     scenario = "风险",
+    proposal,
     answer,
     advice,
     loading = false,
@@ -132,34 +135,85 @@ export function integrations(
       section(`<div class="line"><div><h3>${esc(ai.model || "模型未配置")}</h3><small>${mode} · 仅按需调用</small></div>
      ${pill(ai.ready ? (ai.last?.error ? "上次请求失败" : "已启用") : "未启用", ai.ready && !ai.last?.error ? "green" : "orange")}</div>
      <p class="link-caption">${ai.ready ? "生成建议会调用已启用的外部模型。" : "请在下方配置外部模型，目前只展示规则。"}模型输入仅含结构化统计与核查规则，排除资源名、原始日志、账单金额和密钥。</p>
-     <div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...accountKeys], scope, (k) => (k === "all" ? "全部云账号" : clouds[accountKeys.indexOf(k)].label))}</select>${button(icon("sparkles") + (loading ? "正在分析…" : "生成巡检简报"), "brief", "", "btn primary")}</div>
+     <div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...accountKeys], scope, (k) => (k === "all" ? "全部云账号" : clouds[accountKeys.indexOf(k)].label))}</select>${ai.ready ? "" : button("预览输入", "preview", "", "link")}${button(icon("sparkles") + (loading ? "正在分析…" : ai.ready ? "预览并生成简报" : "生成巡检简报"), "brief", "", "btn primary")}</div>
      ${loading ? '<div class="link-wait">核对本期数据，整理处置顺序…</div>' : generated}`),
       icon("brain-circuit"),
     );
     const simulator = card(
       "钉钉机器人",
-      section(`<div class="line"><div><h3>Stream 角色回放</h3><small>真实发送${live ? "已启用" : "已关闭"}</small></div>${pill(live ? "已订阅" : ding.mode === "stopped" ? "连接中断" : "仅本地回放", live ? "green" : "blue")}</div>
+      section(`<div class="line"><div><h3>Stream 角色回放</h3><small>${ding.mode === "local" ? "真实发送已关闭" : live ? "已连接 · 允许单聊回复" : "通道不可用，等待重连"}</small></div>${pill(live ? "已订阅" : ding.mode === "stopped" ? "连接中断" : ding.mode === "connecting" ? "正在连接" : "仅本地回放", live ? "green" : "blue")}</div>
       <p class="link-caption">使用模拟企业、账号与金额，通过 Stream SDK 解析回调。回放不会访问通讯录、发送消息或更改真实记录。</p>
       <div class="tools links-controls"><select class="input" aria-label="回放身份" id="stream-role">${options(ding.roles, role, (k) => roleLabels[k])}</select>
       <select class="input" aria-label="消息场景" id="stream-scenario">${options(ding.scenarios, scenario, (k) => esc(k))}</select>${button(icon("play") + "本地回放", "stream")}</div>
       ${answer ? `<div class="test-chat"><small>模拟发送人 · ${roleLabels[answer.role]}</small><p>${esc(answer.scenario)}</p><small>机器人答复</small><div class="link-text">${esc(answer.reply)}</div><small>Stream 回执 ${answer.acks} 次 · 已发送 0 条 · 模拟跟进 ${answer.local_changes} 次</small></div>` : soft("模拟权限", "观察员查询基础状态，运维处理授权范围的风险，财务查看账单，管理员跨账号查询。群聊隐藏详情，过期或重复消息不会重复执行。")}`),
-      icon("messages-square"),
+      button("权限矩阵", "matrix", "", "link"),
     );
     return (
       `<div class="op-grid links-grid">${panel}${simulator}</div>` +
       models.view()
     );
   }
+  drawer.addEventListener("close", () => {
+    proposal = null;
+  });
+  function showPreview(x, request, single) {
+    proposal = x.ready
+      ? { request: { ...request, stamp: x.stamp }, single }
+      : null;
+    const title = x.ready ? "请求正文" : "标准化输入";
+    open(
+      "模型输入预览",
+      `<div class="stack">${soft(x.ready ? "尚未发送 · 将请求以下地址" : "尚未启用外部模型", x.ready ? esc(x.destination) : "可先检查脱敏后的样例输入。协议的实际字段取决于启用的模型。")}
+    <h3>${title}</h3><pre class="model-body">${esc(JSON.stringify(x.body, null, 2))}</pre>
+    <small>密钥只在实际请求时加入认证头。预览在本机生成，不产生调用费用。${x.ready ? "发送后可能产生模型费用。" : ""}</small>
+    <div class="tools">${x.ready ? button("发送并生成建议", "submit", "", "btn primary") : ""}${single ? btn("返回资源", "work-case", request.ref) : btn("关闭预览", "close")}</div></div>`,
+    );
+  }
   async function action(k, id) {
     if (k.startsWith("model-")) return models.action(k.slice(6), id);
+    if (k === "matrix") {
+      open(
+        "钉钉权限矩阵",
+        '<div class="link-wait" id="matrix-loading">正在回放各角色的消息和协议回执…</div>',
+      );
+      const marker = drawer.querySelector("#matrix-loading");
+      const test = await post("stream/matrix", {});
+      if (!marker.isConnected || !drawer.open) return;
+      const rows = test.rows.map((x) =>
+        row([
+          esc(x.scenario),
+          ...x.checks.map(
+            (c) =>
+              `<span class="${c.passed ? "" : "bad"}">${c.passed ? esc(c.label) : "未通过"}</span>`,
+          ),
+        ]),
+      );
+      open(
+        "钉钉权限矩阵",
+        `<div class="stack"><div class="line">${pill(test.passed + " / " + test.total + " 通过", test.passed === test.total ? "green" : "red")}<small>本地模拟 · 已发送 0 条</small></div>
+      <div class="stream-grid">${table("场景 " + test.rows[0].checks.map((c) => roleLabels[c.role]).join(" "), rows)}</div>
+      <small>“跟进”只改变模拟记录。重复回调验证两次协议回执和最多一次跟进。“已隐藏”表示该角色可查风险，混合费用明细未返回。</small></div>`,
+      );
+      return;
+    }
     if (k === "stream") {
-      answer = await post("stream/replay", { role, scenario });
+      const result = await post("stream/replay", { role, scenario });
+      if (role !== result.role || scenario !== result.scenario) return;
+      answer = result;
       render();
       return;
     }
     if (loading) return toast("当前分析尚未完成，请稍候");
-    const single = k === "resource";
-    const inline = k === "brief";
+    const submit = k === "submit";
+    if (submit && !proposal) return toast("请重新预览本次模型输入");
+    const single = submit ? proposal.single : k === "resource";
+    const inline = k === "brief" && status?.ai.ready === false;
+    const request = submit
+      ? proposal.request
+      : single
+        ? { ref: id }
+        : { scope: ["brief", "preview"].includes(k) ? scope : id || "all" };
+    proposal = null;
     const token = ++activeRequest;
     loading = true;
     if (inline) render();
@@ -169,10 +223,17 @@ export function integrations(
         `<div class="link-wait" data-request="${token}">正在分析脱敏统计，云端保持只读…</div>`,
       );
     try {
-      const result = await post(
-        "advice",
-        single ? { ref: id } : { scope: inline ? scope : id || "all" },
-      );
+      if (!inline && !submit) {
+        const preview = await post("advice/preview", request);
+        if (
+          !drawer.open ||
+          !drawer.querySelector('[data-request="' + token + '"]')
+        )
+          return;
+        if (preview.ready || k === "preview")
+          return showPreview(preview, request, single);
+      }
+      const result = await post("advice", request);
       if (inline) {
         advice = result;
       } else if (
@@ -181,7 +242,8 @@ export function integrations(
       )
         open(
           single ? "AI 资源核查" : "AI 巡检简报",
-          details(result) + (single ? btn("返回资源", "work-case", id) : ""),
+          details(result) +
+            (single ? btn("返回资源", "work-case", request.ref) : ""),
         );
       await load();
     } catch (e) {
@@ -189,7 +251,7 @@ export function integrations(
         e.message === "429"
           ? "请求较频繁，请稍后再试。"
           : e.message === "409"
-            ? "当前范围缺少有效数据，或账号已暂停。"
+            ? "当前范围缺少有效数据，或配置与采样已变化。请刷新后重新预览。"
             : "暂时无法生成建议，请检查模型和采集服务。";
       if (
         !inline &&

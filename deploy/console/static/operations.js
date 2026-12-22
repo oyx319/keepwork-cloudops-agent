@@ -1,4 +1,5 @@
 import { clouds } from "./data.js";
+import { buckets, expiring, usableBill, coverageCounts } from "./risk.js";
 
 export const accountKeys = ["xiong1", "xiong2", "volc", "qiniu"];
 const fmt = (v) =>
@@ -318,8 +319,7 @@ export function workPanel(
       months = b.months.slice(0, -1),
       m = b.months.at(-1);
     const amount = (a, m) => a.cost.history[m]?.total;
-    const ready = (a, m) =>
-      amount(a, m) != null && !a.cost.history[m]?.error && !a.paused;
+    const ready = (a, m) => usableBill(a.cost, m) && !a.paused;
     const total = (m) => {
       const set = accounts.filter((a) => ready(a, m));
       return {
@@ -331,11 +331,13 @@ export function workPanel(
       last = total(months.at(-1)),
       past = total(months.at(-2));
     const severe = resources.filter((a) => a.level === 3).sort(byRisk);
-    const due = resources.filter(
-      (a) =>
-        a.days != null &&
-        a.days <= 30 &&
-        a.warnings.some((w) => w.kind === "到期"),
+    const due = resources.filter(expiring);
+    const groups = buckets(due);
+    const manual = groups.reduce((count, g) => count + g.attention, 0);
+    const lifecycle = card(
+      "续费日程",
+      `<div class="renewal-track">${groups.map((g, i) => `<button data-go="life" data-range="${g.name}" class="renewal-window ${i < 2 && g.n ? "priority" : ""}"><span>${g.name}${icon("chevron-right")}</span><strong>${g.n}<small> 项</small></strong><small>人工确认 ${g.attention} · 自动续费 ${g.n - g.attention}</small></button>`).join("")}</div><div class="renewal-caption">仅统计有到期提醒的独立续费项。随主机到期的磁盘与快照保留期单独核验。${due.length ? `<button class="link" data-go="life" data-range="30 天内到期">全部 ${due.length} 项${icon("arrow-right")}</button>` : ""}</div>`,
+      `<button class="link" data-go="life" data-range="待人工续费确认">人工确认 ${manual} 项 ${icon("arrow-right")}</button>`,
     );
     const checks = accounts.flatMap((a) =>
       a.scopes.map((key) => {
@@ -369,19 +371,17 @@ export function workPanel(
     const coverageText =
       selected.count + "/" + accounts.length + " 个账号已出账";
     const tile = (label, v, sub, ic, color, to) =>
-      `<button class="op-tile card" data-go="${to}"><span>${icon(ic)}${label}</span><strong class="${color}">${v}</strong><small>${sub}</small></button>`;
+      `<button class="op-tile card" data-go="${to}" ${to === "security" ? 'data-range="高风险"' : to === "cost" ? 'data-month="' + m + '"' : ""}><span>${icon(ic)}${label}</span><strong class="${color}">${v}</strong><small>${sub}</small></button>`;
     const lead = `<div class="op-tiles">
     ${tile("本月累计", fmt(selected.value), coverageText, "wallet", "", "cost")}
     ${tile("高风险", severe.length, "30 天内到期 " + due.length + " 项", "shield-alert", severe.length ? "bad" : "", "security")}
     ${tile("基础查询", covered + " / " + accounts.length, failures.length ? "有 " + failures.length + " 项需检查" : "已启用账号 · 每小时更新", "cloud", failures.length ? "warn" : "good", "health")}
-    ${tile(idx < 0 ? "公司预算" : "账号预算", pct == null ? (limit ? "待出账" : "未设置") : pct.toFixed(1) + "%", limit ? "月限额 " + fmt(limit) : "设置限额与预警比例", "gauge", pct >= 100 ? "bad" : "", "cost")}</div>`;
+    ${tile(idx < 0 ? "公司预算" : "账号预算", pct == null ? (limit ? "待出账" : "未设置") : pct.toFixed(1) + "%", limit ? (selected.count < accounts.length ? "数据不全 · " : "") + "月限额 " + fmt(limit) : "设置限额与预警比例", "gauge", pct >= 100 ? "bad" : pct != null && pct >= budget?.warning ? "warn" : "", "cost")}</div>`;
     const columns = accounts.map((a) => {
       const q = checks.filter((x) => x.a === a);
       const v = a.cost.inventory;
       const relevant = resources.filter((x) => x.idx === a.i);
-      const expiries = relevant.filter(
-        (r) => r.days != null && r.warnings.some((w) => w.kind === "到期"),
-      );
+      const expiries = relevant.filter(expiring);
       const districts = v?.regions?.length;
       const problems = q.filter((x) => failures.includes(x));
       const missing = Object.entries(v?.failures || {}).map(([k, d]) =>
@@ -422,6 +422,54 @@ export function workPanel(
       ? '<div class="costwarn">' + warn.join(" · ") + "</div>"
       : "";
     if (page === "health") {
+      const coverageRows = accounts.map((a) => {
+        const count = coverageCounts(resources.filter((r) => r.idx === a.i));
+        const inv = a.cost.inventory;
+        const controls = (group, n) =>
+          n
+            ? `<button class="link" data-go="security" data-scope="${a.i}" data-range="${group}" aria-label="${clouds[a.i].label} ${group} ${n} 项">${n} ${icon("chevron-right")}</button>`
+            : "—";
+        const valid = months.filter((m) => ready(a, m)).length;
+        const regional = inv?.regions.filter((region) =>
+          ["CVM", "CBS"].every(
+            (key) =>
+              inv.sources[key + " " + region] != null &&
+              !inv.failures[key + " " + region],
+          ),
+        ).length;
+        const state = a.paused
+          ? "已暂停 · 历史快照"
+          : !a.cost.enabled
+            ? "费用查询未启用"
+            : count.stale
+              ? count.stale + " 项快照待核实"
+              : a.i < 2
+                ? "CVM / CBS " +
+                  (regional ?? 0) +
+                  "/" +
+                  (inv?.regions.length || "—") +
+                  " 区"
+                : "按计费项归集";
+        return row([
+          `<b>${clouds[a.i].label}</b><small>${state}</small>`,
+          valid + " / 6",
+          controls("有费用或续费", count.total),
+          controls("已匹配实例清单", count.instance),
+          controls("仅续费登记", count.renewal),
+          controls("付费项待核实", count.finance),
+        ]);
+      });
+      const coverageCard = card(
+        "付费项核验范围",
+        table(
+          "账号 完整月账单 有费用或续费 匹配实例 仅续费登记 仅财务记录",
+          coverageRows,
+        ) +
+          section(
+            "<small>点击数字查看风险依据。按去重计费记录统计，后三列互斥。财务记录包含历史费用和计量分组，无法据此判断资源是否仍在运行。</small>",
+          ),
+        link("全部风险", "security"),
+      );
       const results = [...checks]
         .sort(
           (x, y) => Number(failures.includes(y)) - Number(failures.includes(x)),
@@ -453,6 +501,7 @@ export function workPanel(
             ),
           link("本机巡检", "pc"),
         ) +
+        coverageCard +
         accountTable
       );
     }
@@ -507,6 +556,7 @@ export function workPanel(
       banner +
       lead +
       `<div class="op-grid">${chart}${urgentBox}</div>` +
+      lifecycle +
       accountTable +
       footer +
       addon()
@@ -517,6 +567,7 @@ export function workPanel(
     view,
     tracked,
     stage,
+    stageTitle: (r) => stateLabel[stage(r)],
     pending,
     detail,
     action,

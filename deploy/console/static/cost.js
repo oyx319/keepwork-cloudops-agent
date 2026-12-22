@@ -1,4 +1,5 @@
 import { clouds } from "./data.js";
+import { usableBill } from "./risk.js";
 const keys = ["xiong1", "xiong2", "volc", "qiniu"];
 const names = Object.fromEntries(keys.map((k, i) => [k, clouds[i].label]));
 names.company = "公司总预算";
@@ -67,7 +68,7 @@ export function costPanel({
     requestId = 0;
   const scope = () => (filter === -1 ? keys : [keys[filter]]);
   const part = (k, m) => data.accounts[k].history[m];
-  const has = (k, m) => part(k, m)?.total != null;
+  const has = (k, m) => usableBill(data.accounts[k], m);
   const current = () => data.months.at(-1);
   const closed = () => data.months.slice(0, -1);
   const previous = () => data.months[data.months.indexOf(period) - 1];
@@ -102,12 +103,18 @@ export function costPanel({
         !data ||
         offline ||
         data.revision !== x.revision ||
+        data.as_of !== x.as_of ||
         x.queued !== data.queued ||
         x.active.join() !== data.active.join() ||
         current() !== x.months.at(-1);
       data = x;
       offline = false;
-      progress = { active: x.active, revision: x.revision, queued: x.queued };
+      progress = {
+        active: x.active,
+        revision: x.revision,
+        queued: x.queued,
+        as_of: x.as_of,
+      };
       if (!x.months.includes(period)) period = x.months.at(-2);
       return changed;
     } catch {
@@ -205,13 +212,13 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
               : p === 100
                 ? " · 达到上限"
                 : " · 预警";
-        return `<div class="budgetrow"><div class="line"><span>${k === "company" ? "" : dot(k)}${label}</span><small>${money(spent.amount)} / ${limit == null ? "未设置" : money(limit)}</small></div><div class="line"><div class="barline"><div style="width:${styleWidth(p || 0)}%;background:${color}"></div></div><b style="color:${p == null ? "#8996a9" : color}">${p == null ? "—" : p.toFixed(1) + "%" + alert}</b></div></div>`;
+        return `<div class="budgetrow"><div class="line"><span>${k === "company" ? "" : dot(k)}${label}${!spent.complete ? "（不全）" : ""}</span><small>${money(spent.amount)} / ${limit == null ? "未设置" : money(limit)}</small></div><div class="line"><div class="barline"><div style="width:${styleWidth(p || 0)}%;background:${color}"></div></div><b style="color:${p == null ? "#8996a9" : color}">${p == null ? "—" : p.toFixed(1) + "%" + alert}</b></div></div>`;
       })
       .join("");
     const complete = monthTotal(live, keys).complete;
     return card(
       "预算使用",
-      `<div class="budgetlist">${rows}</div><div class="cfoot">${complete ? "公司与账号独立核算" : "未出账账号不计入已用金额"} · ${plan ? "预警线 " + plan.warning + "%" : "尚未配置月预算"}</div>`,
+      `<div class="budgetlist">${rows}</div><div class="cfoot">${complete ? "公司与账号独立核算" : "本期数据不全，仅计入可用账单"} · ${plan ? "预警线 " + plan.warning + "%" : "尚未配置月预算"}</div>`,
       period === current()
         ? "<small>本月</small>"
         : `<div class="tabs">${smallBtn("本月", "budget-view", "live", !inspectPeriod ? "active" : "")}${smallBtn(period, "budget-view", "selected", inspectPeriod ? "active" : "")}</div>`,
@@ -328,8 +335,8 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
         const bill = part(k, m);
         if (kind === "account") {
           const obj = ensure(k, k, names[k], "", "云账号", "");
-          obj.values[m] = bill?.total ?? null;
-        } else if (bill?.lines) {
+          obj.values[m] = has(k, m) ? bill.total : null;
+        } else if (has(k, m) && bill?.lines) {
           for (const [p, resource, type, amount, alias, meta] of bill.lines) {
             const r =
               kind === "product"
@@ -604,7 +611,7 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
         ...data.months.map((m) => {
           const r = part(k, m);
           return r?.total != null
-            ? `${money(r.total)}<small>${r.error || data.accounts[k].paused ? "历史快照" : r.gap ? "差额 " + signed(r.gap) : "已核对"}</small>`
+            ? `${money(r.total)}<small>${r.error || r.stale || data.accounts[k].paused ? "历史快照" : r.gap ? "差额 " + signed(r.gap) : "已核对"}</small>`
             : `<small>${esc(r?.error || "暂无数据")}</small>`;
         }),
       ]),
@@ -636,7 +643,9 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
         data.accounts[k].paused ||
         !data.accounts[k].enabled ||
         closed().some((m) => !has(k, m) || part(k, m)?.error) ||
-        (part(k, current())?.error && has(k, current())),
+        (part(k, current())?.total != null && !has(k, current())) ||
+        (part(k, current())?.error &&
+          part(k, current()).error !== "账单未出或无明细"),
     );
     const times = scope().flatMap((k) =>
       Object.values(data.accounts[k].history).map((x) => x.at || 0),

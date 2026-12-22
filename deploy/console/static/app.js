@@ -69,7 +69,7 @@ const state = (id) =>
 const brand = (c) =>
   `<span class="brand"><i class="dot" style="background:${clouds[c].color}"></i>${clouds[c].label}</span>`;
 const row = (cells, act = "", id = "") =>
-  `<tr ${act ? 'data-item="' + act + '" data-id="' + id + '"' : ""}>${cells.map((v) => `<td>${v}</td>`).join("")}</tr>`;
+  `<tr ${act ? 'tabindex="0" data-item="' + act + '" data-id="' + id + '"' : ""}>${cells.map((v) => `<td>${v}</td>`).join("")}</tr>`;
 const empty = (msg = "暂无符合条件的记录") => `<div class="empty">${msg}</div>`;
 const table = (cols, rows) =>
   rows.length
@@ -610,15 +610,18 @@ function rsi() {
       link("本机演练", "pc"),
     ) +
     card(
-      "复盘文档草案 · " + knowledge.drafts.length,
+      "复盘草案 · " +
+        knowledge.drafts.filter((d) => d.state === "pending").length +
+        " 份待审核",
       table(
-        "关联事件 生成时间 状态 操作",
+        "关联事件 生成时间 文件核对 状态 操作",
         knowledge.drafts.map((d, i) =>
           row(
             [
-              esc(d.id),
+              `<b>${esc(skillNames[d.rule] || d.rule)}</b><small>${esc(d.id)}</small>`,
               time(d.at),
-              pill("本机草案", "blue"),
+              d.valid ? "3 份一致" : "需复核",
+              learning.badge(d),
               detailBtn("draft", i, "阅读全文"),
             ],
             "draft",
@@ -628,7 +631,7 @@ function rsi() {
       ),
     ) +
     section(
-      "<p>每项回放均使用正常与异常样本检查当前规则。草案存放在本机数据卷，未开启 GitHub 自动提交。</p>",
+      "<small>这里展示最近 50 份本机草案。正常与异常样本通过、草案文件一致后可保留本机候选，运行中的规则和技能保持不变。</small>",
     )
   );
 }
@@ -718,8 +721,8 @@ const panelTools = {
   api,
   drawer,
 };
-const cloudUI = cloudPanel(panelTools);
 const costUI = costPanel(panelTools);
+const cloudUI = cloudPanel(panelTools, costUI);
 const workUI = workPanel(panelTools, costUI, cloudUI, go);
 const txUI = txPanel(panelTools, costUI, workUI);
 workUI.enable(txUI.detail);
@@ -790,13 +793,14 @@ async function refresh(force = false) {
           : []),
       ])
     ).some(Boolean);
-    if (realContext() && changed && !drawer.open) render();
+    if (isCloud() && changed && !drawer.open) render();
   }
   try {
     pc = await api("/local-status");
   } catch {
     pc = null;
   }
+  let knowledgeChanged = false;
   if (
     page === "rsi" &&
     (force ||
@@ -806,13 +810,15 @@ async function refresh(force = false) {
       knowledge.drafts.length !== Math.min(50, pc.drafts))
   )
     try {
+      knowledgeChanged = true;
       knowledge = await api("/console/knowledge");
     } catch {
       knowledge = null;
     }
   local();
   if (page === "rsi" && force) await learning.load(true);
-  if (isLive() && page !== "links" && !drawer.open) render();
+  if ((page === "pc" || (page === "rsi" && knowledgeChanged)) && !drawer.open)
+    render();
 }
 function route() {
   drawer.close();
@@ -911,7 +917,16 @@ function search(bell) {
 
 async function act(action, id) {
   const i = Number(id);
-  if (action.startsWith("learn-")) return learning.action(action.slice(6));
+  if (action.startsWith("learn-")) {
+    await learning.action(action.slice(6));
+    if (action === "learn-run") await refresh(true);
+    return;
+  }
+  if (action.startsWith("draft-")) {
+    await learning.decide(knowledge.drafts, id, action.slice(6));
+    await refresh(true);
+    return;
+  }
   if (action.startsWith("links-")) return linksUI.action(action.slice(6), id);
   if (action.startsWith("work-")) return workUI.action(action.slice(5), id);
   if (action.startsWith("tx-")) return txUI.action(action.slice(3), id);
@@ -1054,10 +1069,8 @@ async function act(action, id) {
       const current = knowledge.skills[skillIndex]?.content || "";
       const appended = current && d.skill?.startsWith(current);
       return open(
-        "本机复盘文档 · 待审核",
-        "<pre>" +
-          esc(d.text) +
-          "</pre>" +
+        "本机复盘文档",
+        (d.text ? "<pre>" + esc(d.text) + "</pre>" : "") +
           (d.skill
             ? soft(
                 appended ? "建议追加到 SKILL.md" : "技能修订草案",
@@ -1066,7 +1079,8 @@ async function act(action, id) {
                 ).replaceAll("\n", "<br>"),
               )
             : "") +
-          (skillIndex >= 0 ? btn("对照当前技能", "skill", skillIndex) : ""),
+          (skillIndex >= 0 ? btn("对照当前技能", "skill", skillIndex) : "") +
+          learning.controls(d),
       );
     }
     case "replay": {
@@ -1086,7 +1100,12 @@ document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-act],[data-go],[data-item]");
   if (!el) return;
   const { go: target, act: action, item, id } = el.dataset;
-  if (target) return go(target);
+  if (target) {
+    if (el.dataset.range) txUI.focus(target, el.dataset.range);
+    if (el.dataset.month) await costUI.action("month", el.dataset.month);
+    if (el.dataset.scope !== undefined) account = Number(el.dataset.scope);
+    return go(target);
+  }
   el.disabled = true;
   try {
     await act(action || item, id);
@@ -1107,6 +1126,11 @@ document.addEventListener("change", (e) => {
   render();
 });
 document.addEventListener("keydown", (e) => {
+  if (e.target.matches?.("tr[data-item]") && ["Enter", " "].includes(e.key)) {
+    e.preventDefault();
+    e.target.click();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     search(false);

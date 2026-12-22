@@ -1,3 +1,120 @@
+.renewal-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 22px 16px;
+}
+.renewal-window {
+  text-align: left;
+  display: grid;
+  gap: 6px;
+  padding: 11px 17px;
+  background: #f7f9fc;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.renewal-window + .renewal-window {
+  border-left: 1px solid #e2e9f2;
+}
+.renewal-window:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.renewal-window:last-child {
+  border-radius: 0 10px 10px 0;
+}
+.renewal-window:hover {
+  background: #edf3ff;
+}
+.renewal-window span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #53627b;
+  font-size: 13px;
+}
+.renewal-window .i {
+  width: 15px;
+  color: #8091ae;
+}
+.renewal-window strong {
+  font-size: 23px;
+  color: #1c304f;
+}
+.renewal-window.priority strong {
+  color: #ce433f;
+}
+.renewal-window small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.renewal-caption {
+  margin: 0 22px 16px;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  color: #62738e;
+  font-size: 12px;
+  line-height: 1.7;
+  flex-wrap: wrap;
+}
+.ledger-cell {
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  width: 100%;
+  padding-block: 3px;
+  color: #354566;
+}
+.ledger-cell:hover {
+  color: #2358d7;
+}
+.ledger-cell span,
+.ledger-cell i {
+  display: block;
+  border-radius: 4px;
+  height: 4px;
+}
+.ledger-cell span {
+  margin-top: 7px;
+  background: #edf0f9;
+}
+.account-ledger :is(td, th):not(:first-child) {
+  text-align: right;
+  padding-inline: 10px;
+}
+.account-history summary {
+  font-weight: 500;
+  color: #50617a;
+  padding: 14px 22px;
+  cursor: pointer;
+}
+.account-history .card {
+  border: 0;
+  box-shadow: none;
+}
+tr[data-item]:focus-visible,
+:is(button, a):focus-visible {
+  outline: 2px solid #3969df;
+  outline-offset: -2px;
+}
+@media (max-width: 840px) {
+  .renewal-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    padding: 0 15px 13px;
+  }
+  .renewal-track .renewal-window {
+    padding: 12px 10px;
+    border-radius: 9px;
+    border-left: 0;
+  }
+  .renewal-caption {
+    margin-inline: 15px;
+  }
+  .renewal-window small {
+    font-size: 11px;
+  }
+}
 .learn-track {
   height: 7px;
   background: #eef2f9;

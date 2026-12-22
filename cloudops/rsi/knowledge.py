@@ -134,6 +134,15 @@ class GitHub:
         def post(path, **payload):
             return self.request("POST", path, json=payload)
 
+        # Visibility can change after an operator enables proposals. Fail closed
+        # before creating a remote object containing local incident material.
+        target = get(ROOT)
+        if (
+            target.get("full_name") != REPO
+            or target.get("private") is not True
+            or target.get("visibility") != "private"
+        ):
+            raise PermissionError("RSI proposals require a matching private repository")
         base = get("git/ref/heads/main")["object"]["sha"]
         if env("RELEASE_SHA") != base:
             raise ValueError("refresh release before proposing")

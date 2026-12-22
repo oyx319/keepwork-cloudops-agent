@@ -11,7 +11,7 @@ from cloudops.agents.engine import ingest, stale_sources, sweep
 from cloudops.app import app
 from cloudops.integrations.diagnose import diagnose
 from cloudops.integrations.ding import command
-from cloudops.rsi.knowledge import SKILLS, GitHub, build, improve, replay, vectors
+from cloudops.rsi.knowledge import REPO, SKILLS, GitHub, build, improve, replay, vectors
 
 
 @pytest.mark.parametrize("rule", list(SKILLS))
@@ -112,6 +112,7 @@ def test_github(db, cfg, sample, monkeypatch, tmp_path):
     gh = GitHub(Mock())
     gh.request = Mock(
         side_effect=[
+            {"full_name": REPO, "private": True, "visibility": "private"},
             {"object": {"sha": "1234"}},
             {"tree": {"sha": "base"}},
             {"sha": "t"},
@@ -123,7 +124,7 @@ def test_github(db, cfg, sample, monkeypatch, tmp_path):
     cfg["publish_pr"] = True
     improve(db, cfg, gh)
     improve(db, cfg, gh)
-    assert gh.request.call_count == 6
+    assert gh.request.call_count == 7
     assert "rsi_pr" in command(db, cfg, "example-admin", "改进")
     pr = {
         "merged": True,
@@ -137,3 +138,20 @@ def test_github(db, cfg, sample, monkeypatch, tmp_path):
         gh.export(9, ["reviewer"], tmp_path)
     result = gh.export(9, ["reviewer"], tmp_path)
     assert "/blob/1234/" in result.read_text(encoding="utf8")
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"full_name": REPO, "private": False, "visibility": "public"},
+        {"full_name": REPO, "private": True, "visibility": "internal"},
+        {"full_name": "other/repo", "private": True, "visibility": "private"},
+        {},
+    ],
+)
+def test_local_rsi_never_writes_to_public_repo(target):
+    gh = GitHub(Mock())
+    gh.request = Mock(return_value=target)
+    with pytest.raises(PermissionError):
+        gh.propose("synthetic", {"file": "not public"})
+    assert gh.request.call_count == 1 and gh.request.call_args.args[0] == "GET"

@@ -1,6 +1,7 @@
 import { clouds } from "./data.js";
+import { usableBill } from "./risk.js";
 
-export function cloudPanel(ui) {
+export function cloudPanel(ui, book) {
   const {
     icon,
     esc,
@@ -81,6 +82,8 @@ export function cloudPanel(ui) {
     const good = a.scopes.filter(
       (s) => a.results[s]?.at && !a.results[s]?.error,
     );
+    if (good.some((k) => Date.now() / 1000 - a.results[k].at > 7500))
+      return pill("快照过期", "orange");
     if (good.length === a.scopes.length) return pill("已连接", "green");
     if (!Object.keys(a.results).length) return pill("待同步", "blue");
     return good.length ? pill("部分可用", "orange") : pill("需检查", "orange");
@@ -106,48 +109,76 @@ export function cloudPanel(ui) {
   const mark = (i) =>
     `<span class="avatar" style="--c:${clouds[i].color}">${icon(["cloud", "cloud", "zap", "boxes"][i])}</span>`;
   function accountTile(a, i) {
-    const m = months(a)[0],
-      hist = data.archive[a.id]?.[m];
-    const live = a.results.bill?.at;
+    const { data: b, offline: off } = book.snapshot();
+    const ledger = b?.accounts[a.id],
+      m = b?.months.at(-1),
+      r = ledger?.history[m];
+    const warning = off || a.paused || r?.error || r?.stale;
+    const collected = ledger?.assets || [];
+    const total = collected.filter((x) => x.direct).length;
+    const latest =
+      m && r?.total != null
+        ? m + " · " + (warning ? "上次快照" : "本月累计")
+        : !ledger?.enabled
+          ? "未启用账单"
+          : a.results.bill?.pending
+            ? "本月待出账"
+            : "本月数据待核对";
+    const coverage =
+      a.source !== "file"
+        ? "未导入只读身份"
+        : i < 2
+          ? ledger?.inventory?.regions?.length
+            ? ledger.inventory.regions.length +
+              " 区 · " +
+              total +
+              " 项有费用或续费"
+            : "地域清单待核查"
+          : collected.length + " 条计费记录";
     return `<article class="card accTile" style="--vendor:${clouds[i].color}"><div class="line"><h3 class="tick">${mark(i)}${clouds[i].label}</h3>${status(a)}</div>
-<div class="accMoney"><small>${live ? (a.results.bill.error || a.paused ? "上次成功 · " : a.results.bill.pending ? "上期结算 · " : "本月账单 · ") + esc(a.results.bill.period) : hist ? "历史账单 · " + esc(m) : "暂无账单"}</small><strong>${money(live ? a.results.bill.value : hist?.amount)}</strong>
-<small>${live ? (a.results.bill.pending ? "本月尚未出账" : time(a.results.bill.at)) : hist ? basis[i] : "等待只读授权"}</small></div>
-<div class="line"><small>${a.source === "file" ? "只读查询" : months(a).length + " 期历史"} · ${a.region === "global" ? "全局" : esc(a.region)}</small>${btn((a.source === "none" ? "配置" : "管理") + icon("chevron-right"), "cloud-config", i, "link")}</div></article>`;
+<div class="accMoney"><small>${esc(latest)}</small><strong>${money(r?.total)}</strong>
+<small>${r?.total != null ? (r.at ? time(r.at) : "本机账本") : a.results.bill?.pending ? "最近结算 " + esc(a.results.bill.period) + " · " + money(a.results.bill.value) : a.issue ? esc(a.issue) : a.source === "none" ? "等待只读授权" : "请检查采集状态"}</small></div>
+<div class="line"><small>${coverage}</small>${btn((a.source === "none" ? "接入说明" : "管理") + icon("chevron-right"), "cloud-config", i, "link")}</div></article>`;
   }
-  function distribution(list) {
-    const items = list.flatMap(([a, i]) => {
-      const v = a.results.bill;
-      return v?.at && !a.paused && !v.error && v.period === data.period
-        ? [[i, v.value]]
-        : [];
+  function matrix(list) {
+    const { data: b, offline: off } = book.snapshot();
+    if (!b) return section(off ? "本机账本暂不可用" : "正在读取近六个月账单…");
+    const periods = b.months.slice(0, -1);
+    let valid = 0;
+    const rows = list.map(([a, i]) => {
+      const h = b.accounts[a.id]?.history || {};
+      let total = 0;
+      const entries = periods.map((m) =>
+        !usableBill(b.accounts[a.id], m) || a.paused ? null : h[m].total,
+      );
+      const peak = Math.max(1, ...entries.map((x) => Math.abs(x || 0)));
+      const count = entries.filter((v) => v != null).length;
+      valid += count;
+      const cells = entries.map((v, n) => {
+        if (v == null)
+          return `<small>${a.paused ? "已暂停" : h[periods[n]]?.stale ? "过期" : h[periods[n]]?.error ? "待核对" : "—"}</small>`;
+        total += v;
+        return `<button class="ledger-cell" data-scope="${i}" data-go="cost" data-month="${periods[n]}" aria-label="${clouds[i].label} ${periods[n]} 成本明细">${money(v)}<span><i style="width:${(Math.abs(v) * 100) / peak}%;background:${clouds[i].color}"></i></span></button>`;
+      });
+      return row([
+        `<b>${clouds[i].label}</b><small>${count}/6 期</small>`,
+        ...cells,
+        `<b>${money(count ? total : null)}${count && count !== periods.length ? "*" : ""}</b>`,
+      ]);
     });
-    const total = items.reduce((n, [, x]) => n + x, 0);
-    const max = Math.max(1, ...items.map(([, x]) => x));
-    const fees = section(
-      `<h2>${money(total)} <small>已获取 ${items.length} / ${list.length} 个账号 · 不含上期结算和过期数据</small></h2>` +
-        items
-          .map(
-            ([i, x]) =>
-              `<div><div class="line"><span>${clouds[i].label}</span><b>${money(x)}</b></div><div class="barline"><div style="background:${clouds[i].color};width:${Math.max(0, (x / max) * 100)}%"></div></div></div>`,
-          )
-          .join(""),
+    return card(
+      "近六个完整月账单",
+      `<div class="account-ledger">${table("账号 " + periods.join(" ") + " 可用合计", rows)}</div>` +
+        section(
+          "<small>点击金额查看该账号当月成本。条形长度按同一账号的最高金额归一。* 表示只汇总可用月份，缺失和暂停均不计入。</small>",
+        ),
+      pill(
+        off
+          ? "离线快照"
+          : valid + " / " + list.length * periods.length + " 期可用",
+        off || valid !== list.length * periods.length ? "orange" : "green",
+      ),
     );
-    const nodes = list.filter(
-      ([a]) =>
-        !a.paused && a.results.instances?.at && !a.results.instances.error,
-    );
-    const sum = (f) =>
-      nodes.reduce((n, [a]) => n + f(a.results.instances.value), 0);
-    const instances = section(
-      `<h2>${nodes.length ? sum((v) => v.running) + " / " + sum((v) => v.total) + " 台" : "暂无实例数据"}<small>运行中 / 已采集 · 仅限所选地域</small></h2>` +
-        nodes
-          .map(([a, i]) => {
-            const v = a.results.instances.value;
-            return `<div><div class="line"><span>${clouds[i].label} <small style="display:inline">${esc(a.region)}</small></span><b>${v.running} / ${v.total}</b></div><div class="barline"><div style="background:#11b28c;width:${(100 * v.running) / Math.max(1, v.total)}%"></div></div></div>`;
-          })
-          .join(""),
-    );
-    return `<div class="realCharts">${card("本月费用汇总", fees, `<small>${data.period} · 人民币</small>`)}${card("云服务器运行状态", instances, '<button data-go="health" class="link">查看服务</button>')}</div>`;
   }
   function archive(list) {
     const options = [...new Set(list.flatMap(([a]) => months(a)))]
@@ -156,7 +187,7 @@ export function cloudPanel(ui) {
     const period = options.includes(choice) ? choice : "";
     const picker = `<label class="select">${icon("calendar-days")}${period || "各账号最近一期"}${icon("chevron-down")}<select id="bill-month" aria-label="历史账期"><option value="">各账号最近一期</option>${options.map((m) => `<option ${m === period ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>`;
     return card(
-      "历史费用 · 本机导入",
+      "历史导入 · 单独对照",
       data.archiveError
         ? section("未读取到本机汇总文件")
         : table(
@@ -187,7 +218,7 @@ export function cloudPanel(ui) {
               ]);
             }),
           ) +
-            `<div class="section"><small>历史快照截至 2026 年 10 月 31 日，当月数据可能未结清。火山引擎仅含模型服务，七牛云 10 月未出账。点击柱形可查看各月明细。</small></div>`,
+            `<div class="section"><small>仅显示以往导入的本地快照，口径和账期可能与当前账本不同。此处金额不参与成本与预算汇总。</small></div>`,
       picker,
     );
   }
@@ -214,7 +245,7 @@ export function cloudPanel(ui) {
               value(a, "bill"),
               i === 3 ? "—" : value(a, "instances"),
               btn(
-                a.source === "none" ? "配置只读凭据" : "连接详情",
+                a.source === "none" ? "接入说明" : "连接详情",
                 "cloud-config",
                 i,
                 "link",
@@ -225,15 +256,15 @@ export function cloudPanel(ui) {
           ),
         ),
       ) +
-        `<div class="section"><small>${ready.length ? "已启用 " + ready.length + " 个账号，每小时同步一次。连接成功仅代表所选查询可用。" : "尚无启用的只读身份。可先查看下方的历史账单。"} “—” 表示尚无数据或不适用。</small></div>`,
+        `<div class="section"><small>${ready.length ? "已启用 " + ready.length + " 个账号，每小时同步一次。连接成功仅代表所选查询可用。" : "尚无启用的只读身份，请先查看接入说明。"} “—” 表示尚无数据或不适用。</small></div>`,
       controls,
     );
-    return page === "cost"
-      ? live + archive(list)
-      : cards +
-          (page === "overview" ? distribution(list) : "") +
-          live +
-          archive(list);
+    const historical = list.some(([a]) => months(a).length)
+      ? '<details class="card account-history"><summary>查看以往导入的历史快照</summary>' +
+        archive(list) +
+        "</details>"
+      : "";
+    return cards + live + matrix(list) + historical;
   }
   function detail(id) {
     const [i, m] = id.split(":"),

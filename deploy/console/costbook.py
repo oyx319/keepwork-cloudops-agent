@@ -5,9 +5,12 @@ import hashlib
 import json
 import os
 import time
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException, Request
+
+from cloudops.agents.engine import CST
 
 from .bills import collect_month, periods
 from .governance import identify
@@ -24,6 +27,23 @@ def write(path, payload):
 
 def identity(account):
     return hashlib.sha256(account.keys[0].encode()).hexdigest() if account.keys else None
+
+
+def refresh_delay(month, months):
+    return 3600 if month == months[-1] else 86400 if month == months[-2] else 604800
+
+
+def dated_history(history, months, now):
+    """Keep failed/late amounts available for audit, out of current aggregates."""
+    result = {}
+    for month in months:
+        if month not in history:
+            continue
+        bill = history[month]
+        # One missed refresh plus a short grace period for in-flight pagination.
+        late = now.timestamp() - bill.get("at", 0) > refresh_delay(month, months) * 2 + 300
+        result[month] = {**bill, "stale": late and bill.get("total") is not None}
+    return result
 
 
 class CostBook:
@@ -62,7 +82,8 @@ class CostBook:
         return self.rows[account.name]["history"]
 
     def snapshot(self):
-        months = periods()
+        now = datetime.now(CST)
+        months = periods(now.date())
         result = {}
         for name, account in self.fleet.accounts.items():
             allowed = bool(account.keys and "bill" in account.scopes)
@@ -70,7 +91,7 @@ class CostBook:
             result[name] = {
                 "paused": account.paused,
                 "enabled": allowed,
-                "history": {month: history[month] for month in months if month in history},
+                "history": dated_history(history, months, now),
             }
             if allowed:
                 saved = self.resources.get(name, {})
@@ -102,16 +123,24 @@ class CostBook:
                         result[name]["history"],
                         detail,
                         months,
+                        now=now,
                         provider="tencent" if name.startswith("xiong") else name,
                     )
                 )
                 for asset in result[name]["assets"]:
                     ref = [identity(account), name, asset["code"], asset["region"], asset["ref"]]
                     asset["id"] = hashlib.sha256(json.dumps(ref).encode()).hexdigest()[:32]
-        return dict(accounts=result, months=months, budgets=self.budgets, **self.progress())
+        return dict(accounts=result, months=months, budgets=self.budgets, **self.progress(now))
 
-    def progress(self):
-        return {"active": sorted(self.active), "revision": self.revision, "queued": self.force}
+    def progress(self, now=None):
+        # Expiries and the rolling ledger change even if providers return no new rows.
+        minute = (now or datetime.now(CST)).strftime("%Y-%m-%d %H:%M")
+        return {
+            "active": sorted(self.active),
+            "revision": self.revision,
+            "queued": self.force,
+            "as_of": minute,
+        }
 
     def save_budget(self, body):
         if not isinstance(body, dict) or set(body) != {"rev", "limits", "month", "warning"}:
@@ -197,7 +226,7 @@ class CostBook:
             if account.version != version:
                 return
             before = history.get(month, {})
-            delay = 3600 if month == months[-1] else 86400 if month == months[-2] else 604800
+            delay = refresh_delay(month, months)
             if before.get("error"):
                 delay = 1800
             upgrade = not before.get("regions") and not before.get("error")

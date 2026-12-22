@@ -71,23 +71,48 @@ def evidence(data, ref="", scope="all"):
             {w["kind"] for w in a["warnings"] if w["kind"] in RULES and (ref or w["level"] >= 2)}
         )
     current = data["months"][-1]
+
+    def usable(name):
+        bill = data["accounts"][name]["history"].get(current, {})
+        return bill.get("total") is not None and not bill.get("error") and not bill.get("stale")
+
+    def over_limit(group, key):
+        plans = data.get("budgets", {}).get("plans", {})
+        plan = plans.get(current) or plans.get("default") or {}
+        limit = plan.get("limits", {}).get(key)
+        if not limit or not group or not all(usable(n) for n in group):
+            return False
+        spent = sum(data["accounts"][n]["history"][current]["total"] for n in group)
+        return spent * 100 >= limit * plan.get("warning", 100)
+
+    if not ref:
+        warnings = sum(over_limit([n], n) for n in names)
+        if scope == "all" and set(names) == set(work.ACCOUNTS):
+            warnings += int(over_limit(names, "company"))
+        if warnings:
+            signals["预算"] = warnings
+
+    def expired(a):
+        return a.get("days", 9999) < 0 or any(
+            w.get("title") == "已过到期时间" for w in a["warnings"]
+        )
+
+    independent = [a for a in items if any(w["kind"] == "到期" for w in a["warnings"])]
     snapshot = {
         "范围": "单个资源或计费项" if ref else "多云汇总" if scope == "all" else "单账号",
         "高风险项": sum(a["level"] == 3 for a in items),
-        "近七天独立到期": sum(
-            a.get("days", 9999) <= 7 and any(w["kind"] == "到期" for w in a["warnings"])
-            for a in items
+        "已到期未核实": sum(expired(a) for a in independent),
+        "未来七天独立到期": sum(not expired(a) and a.get("days", 9999) <= 7 for a in independent),
+        "付费项仅有财务证据": sum(
+            bool(a.get("direct")) and a.get("coverage") == "finance" for a in items
         ),
         "风险类别": dict(signals),
-        "未取得本月有效账单的账号": sum(
-            data["accounts"][n]["history"].get(current, {}).get("total") is None
-            or bool(data["accounts"][n]["history"].get(current, {}).get("error"))
-            for n in names
-        ),
+        "未取得本月有效账单的账号": sum(not usable(n) for n in names),
+        "未纳入的账号": len(work.ACCOUNTS) - len(names) if not ref and scope == "all" else 0,
     }
     if ref:
         a = items[0]
-        if a.get("days") is not None:
+        if a.get("days") is not None and independent:
             snapshot["到期剩余天数"] = int(a["days"])
         if a.get("cpu"):
             snapshot["近七天CPU百分比"] = {k: float(a["cpu"][k]) for k in ("p95", "peak")}
@@ -109,6 +134,16 @@ OPS = {
     "disable": "停用外部模型",
     "delete": "删除模型配置",
 }
+
+
+def inputs(info):
+    return encode(
+        {
+            "统计": info["facts"],
+            "核查指引": info["tips"],
+            "技能": [SKILLS[k] for k in info["rules"]],
+        }
+    )
 
 
 class Advisor:
@@ -163,15 +198,28 @@ class Advisor:
             self.last = None
             return result
 
-    async def explain(self, info):
+    def preview(self, info):
+        item = self.profiles.current()
+        content = inputs(info)
+        if item:
+            target, _, body = external.request_spec(item, PROMPT, content, False)
+        else:
+            target, body = "", {"instructions": PROMPT, "input": content}
+        stamp = hashlib.sha256(
+            encode([target, body, self.profiles.value["version"]]).encode()
+        ).hexdigest()
+        return {"destination": target, "body": body, "stamp": stamp, "ready": bool(item)}
+
+    async def explain(self, info, stamp=None):
         # One outbound request at a time. Do not queue behind a configuration switch.
         if self.lock.locked():
             raise HTTPException(429, "已有模型请求进行中")
         async with self.lock:
             item = self.profiles.current()
-            stamp = hashlib.sha256(
-                encode([info, self.profiles.value["version"]]).encode()
-            ).hexdigest()
+            preview = self.preview(info)
+            if item and stamp != preview["stamp"]:
+                raise HTTPException(409, "模型配置或采样已变化，请重新预览")
+            stamp = preview["stamp"]
             cached = self.cache.get(stamp)
             if cached and time.time() - cached["at"] < 900:
                 return {**cached, "cached": True}
@@ -189,14 +237,7 @@ class Advisor:
                 raise HTTPException(429, "请求过于频繁")
             else:
                 self.throttle = time.monotonic() + 10
-                content = encode(
-                    {
-                        "统计": info["facts"],
-                        "核查指引": info["tips"],
-                        "技能": [SKILLS[k] for k in info["rules"]],
-                    }
-                )
-                output, error = await external.invoke(item, PROMPT, content, self.transport)
+                output, error = await external.invoke(item, PROMPT, inputs(info), self.transport)
                 record.update(text=output, ok=not error, error=error)
                 if not error:
                     if len(self.cache) >= 100:
@@ -217,14 +258,17 @@ def attach(app):
             work.log(db, OPS[op] + ("" if result["ok"] else "未通过"))
         return result
 
+    @app.post("/console/advice/preview")
     @app.post("/console/advice")
     async def advice(request: Request):
         payload = await work.body(request)
         ref = payload.get("ref", "")
-        if not set(payload) <= {"ref", "scope"} or not isinstance(ref, str):
+        if not set(payload) <= {"ref", "scope", "stamp"} or not isinstance(ref, str):
             raise HTTPException(400)
         info = evidence(await work.costs(), ref, payload.get("scope", "all"))
-        result = await app.state.advisor.explain(info)
+        if request.url.path.endswith("/preview"):
+            return {**app.state.advisor.preview(info), **info}
+        result = await app.state.advisor.explain(info, payload.get("stamp"))
         with app.state.store.tx() as db:
             work.log(db, "模型生成建议" if result["ok"] else "仅规则建议", ref=ref)
         return {**result, **info}
