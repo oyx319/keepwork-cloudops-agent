@@ -79,12 +79,85 @@ export function integrations(
   async function post(path, payload) {
     const res = await fetch("/console/" + path, {
       method: "POST",
+      redirect: "error",
       headers: { "X-CloudOps": "local", "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(105000),
     });
     if (!res.ok) throw Error(String(res.status));
     return res.json();
+  }
+  function robotSettings(ding) {
+    const account = ding.credentials;
+    if (!account || account.storage_error)
+      return soft("机器人凭据不可用", "请检查原始密钥卷和数据卷。已暂停写入。");
+    const locked = ding.mode !== "local";
+    return `<div class="soft robot-identity"><div class="line"><h3>机器人凭据</h3>${account.encrypted ? pill("已加密", "green") : pill("未配置", "gray")}</div>
+      <p class="link-caption">${locked ? "修改凭据前，请先关闭真实订阅。" : "仅加密保存到本机。保存后仍为本地回放，不会连接钉钉或发送消息。"}</p>
+      ${locked ? "" : `<div class="tools">${button(account.configured ? "更换机器人凭据" : "配置机器人凭据", "robot-save")}${account.configured ? button("移除凭据", "robot-remove", "", "link bad") : ""}</div>`}</div>`;
+  }
+  function editRobot(remove) {
+    const current = status.ding.credentials;
+    const input = (id, title, optional = false) =>
+      `<label class="field">${title}<input type="password" class="input" id="robot-${id}" autocomplete="new-password" spellcheck="false" autocapitalize="off" maxlength="512" ${optional ? "" : "required"}></label>`;
+    open(
+      remove
+        ? "移除机器人凭据"
+        : current.configured
+          ? "更换机器人凭据"
+          : "配置机器人凭据",
+      soft(
+        remove ? "仅移除本机配置" : "钉钉企业内部应用",
+        remove
+          ? "此操作不会吊销钉钉开放平台的密钥。现有配置移除后需要重新填写。"
+          : "本机使用 AES-256-GCM 加密保存，不回显密钥。保存时不联网验证，也不会开启真实消息收发。",
+      ) +
+        `<form id="robot-credentials" autocomplete="off">${
+          remove
+            ? '<label class="scope"><input type="checkbox" required>确认移除本机机器人凭据</label>'
+            : input("client_id", "Client ID（AppKey）") +
+              input("client_secret", "Client Secret（AppSecret）") +
+              input("robot_code", "Robot Code（选填）", true)
+        }
+          <button class="btn ${remove ? "bad" : "primary"}">${remove ? "确认移除" : "加密保存"}</button><p role="alert" class="bad"></p></form>`,
+    );
+    const form = drawer.querySelector("#robot-credentials");
+    const clear = () =>
+      form.querySelectorAll('input[type="password"]').forEach((el) => {
+        el.value = "";
+      });
+    drawer.addEventListener("close", clear, { once: true });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const submit = form.querySelector("button");
+      if (submit.disabled) return;
+      const payload = { revision: current.revision };
+      if (remove) payload.confirmed = true;
+      else
+        for (const key of ["client_id", "client_secret", "robot_code"])
+          payload[key] = form.querySelector("#robot-" + key).value.trim();
+      clear();
+      submit.disabled = true;
+      try {
+        await post(
+          "stream/credentials/" + (remove ? "remove" : "save"),
+          payload,
+        );
+      } catch (err) {
+        form.querySelector("[role=alert]").textContent =
+          err.message === "400"
+            ? "请检查凭据格式。"
+            : err.message === "409"
+              ? "配置已变动或真实订阅正在运行，请刷新后核对。"
+              : "操作未完成，请检查本机加密存储。";
+        submit.disabled = false;
+        return;
+      }
+      if (drawer.contains(form)) drawer.close();
+      await load();
+      render();
+      toast(remove ? "已移除本机机器人凭据" : "已加密保存，真实发送仍关闭");
+    };
   }
   function details(result) {
     const { facts, tips, text, ok, model, rules, at, error, cached } = result;
@@ -143,6 +216,7 @@ export function integrations(
       "钉钉机器人",
       section(`<div class="line"><div><h3>Stream 角色回放</h3><small>${ding.mode === "local" ? "真实发送已关闭" : live ? "已连接 · 允许单聊回复" : "通道不可用，等待重连"}</small></div>${pill(live ? "已订阅" : ding.mode === "stopped" ? "连接中断" : ding.mode === "connecting" ? "正在连接" : "仅本地回放", live ? "green" : "blue")}</div>
       <p class="link-caption">使用模拟企业、账号与金额，通过 Stream SDK 解析回调。回放不会访问通讯录、发送消息或更改真实记录。</p>
+      ${robotSettings(ding)}
       <div class="tools links-controls"><select class="input" aria-label="回放身份" id="stream-role">${options(ding.roles, role, (k) => roleLabels[k])}</select>
       <select class="input" aria-label="消息场景" id="stream-scenario">${options(ding.scenarios, scenario, (k) => esc(k))}</select>${button(icon("play") + "本地回放", "stream")}</div>
       ${answer ? `<div class="test-chat"><small>模拟发送人 · ${roleLabels[answer.role]}</small><p>${esc(answer.scenario)}</p><small>机器人答复</small><div class="link-text">${esc(answer.reply)}</div><small>Stream 回执 ${answer.acks} 次 · 已发送 0 条 · 模拟跟进 ${answer.local_changes} 次</small></div>` : soft("模拟权限", "观察员查询基础状态，运维处理授权范围的风险，财务查看账单，管理员跨账号查询。群聊隐藏详情，过期或重复消息不会重复执行。")}`),
@@ -170,6 +244,8 @@ export function integrations(
     );
   }
   async function action(k, id) {
+    if (k === "robot-save" || k === "robot-remove")
+      return editRobot(k === "robot-remove");
     if (k.startsWith("model-")) return models.action(k.slice(6), id);
     if (k === "matrix") {
       open(

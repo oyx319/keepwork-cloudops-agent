@@ -14,6 +14,7 @@
 !deploy/console/static/
 !deploy/console/static/**
 deploy/console/test_*.py
+deploy/console/conftest.py
 **/.pytest_cache/
 **/__pycache__/
 **/*.pyc
@@ -21,6 +22,12 @@ deploy/console/test_*.py
 **/*.env
 **/*.local.json
 **/identities/
+**/vault-keys/
+**/*.vault
+**/*.dpapi
+**/models.json
+**/dingtalk.json
+**/variables.json
 **/cloud-prefs.json
 **/credentials*.json
 **/secrets*.json

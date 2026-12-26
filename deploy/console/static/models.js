@@ -42,11 +42,14 @@ export function modelUI(
   function view() {
     const ai = getAI();
     const add = button(icon("plus") + "新增模型", "new", "", "btn primary");
-    const intro = `<div class="model-intro">${icon("lock-keyhole")}<span>密钥只写入本机 Docker 数据卷，不向页面回显。测试会请求一次外部接口，可能产生少量费用。启用后，生成简报才会发送脱敏统计。</span></div>`;
+    const intro = `<div class="model-intro">${icon("lock-keyhole")}<span>${ai.encrypted ? "模型配置和密钥在本机加密保存，密钥不会回显。" : "存储状态待核验。"}测试会调用一次外部接口，可能产生费用。启用后，生成简报才会发送脱敏统计。</span></div>`;
     if (ai.storage_error)
       return card(
         "外部模型配置",
-        soft("配置存储不可用", "请检查本机私有配置文件，外部请求已暂停。"),
+        soft(
+          "加密存储不可用",
+          "请检查原始密钥卷和数据卷。外部请求与写入已暂停。",
+        ),
       );
     const rows = ai.profiles
       .map((m) => {
@@ -228,6 +231,7 @@ export function modelUI(
         profile[k] = $(k).value.trim();
       for (const k of ["timeout", "tokens"]) profile[k] = Number($(k).value);
       payload = { profile, version: editor.version };
+      $("key").value = "";
     } else if (!m) return toast("请刷新后重新选择配置");
     if (op === "probe") op = "test";
     busy = true;
@@ -240,6 +244,7 @@ export function modelUI(
         );
       const res = await fetch("/console/models/" + op, {
         method: "POST",
+        redirect: "error",
         headers: { "X-CloudOps": "local", "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(100000),

@@ -16,6 +16,12 @@ runtime/
 *.local.json
 *.env
 identities/
+vault-keys/
+*.vault
+*.dpapi
+models.json
+dingtalk.json
+variables.json
 cloud-prefs.json
 credentials*.json
 secrets*.json

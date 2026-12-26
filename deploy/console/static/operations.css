@@ -144,6 +144,10 @@ tr[data-item]:focus-visible,
   flex-wrap: wrap;
   gap: 8px;
 }
+.robot-identity {
+  margin: 14px 0;
+}
+
 .links-controls select.input {
   height: 36px;
   padding-inline: 10px;

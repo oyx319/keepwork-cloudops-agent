@@ -315,7 +315,7 @@ export function cloudPanel(ui, book) {
       "接入说明",
       soft(
         "凭据隔离",
-        "点击「添加云服务」选择账号。已接入的账号可在「管理」中更换或移除凭据。密钥以明文存储在本机采集器的私有数据卷中，Docker 管理员可读取。",
+        "点击「添加云服务」选择账号。凭据使用 AES-256-GCM 加密，主密钥与采集数据分卷存放。备份和迁移时请分别保管两者。",
       ) +
         soft(
           "操作权限",
@@ -416,7 +416,7 @@ ${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取�
       clouds[i].label + (replace ? " · 更换凭据" : " · 配置凭据"),
       soft(
         replace ? "验证成功后替换现有凭据" : "只读接入",
-        "请使用该账号的专用只读密钥。密钥以明文保存在本机采集卷，Docker 管理员可读。页面不会回显已保存的密钥。",
+        "请使用专用只读密钥。凭据在本机加密保存，页面不会回显。拥有 Docker 管理权限的人员仍能访问运行中的服务。",
       ) +
         `<form id="acc-form" autocomplete="off">
       ${names.map((name, n) => `<label class="field">${name}<input id="cloud-${n ? "sk" : "ak"}" class="input" type="password" minlength="8" maxlength="256" autocomplete="new-password" autocapitalize="off" spellcheck="false" required placeholder="请输入 ${name}"></label>`).join("")}
@@ -457,6 +457,9 @@ ${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取�
       fields({
         采集状态: status(a),
         身份来源: isFile ? "本机独立采集卷" : "未配置",
+        凭据保护: a.encrypted
+          ? pill("已加密 · AES-256-GCM", "green")
+          : "未确认",
         下次采集: a.next ? time(a.next) : "—",
       }) +
         `<div class="tools">${isFile && !a.paused ? btn("立即同步", "cloud-sync", i, "btn primary") : ""}${isFile ? btn(a.paused ? "恢复采集" : "暂停采集", a.paused ? "cloud-resume" : "cloud-pause", i) : ""}${btn("说明", "cloud-help", "", "link")}</div>

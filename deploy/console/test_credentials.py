@@ -152,7 +152,8 @@ def test_failed_replacement_is_atomic(console, monkeypatch, caplog):
             monkeypatch.setattr(accounts.os, "replace", fail)
             res = await client.post("volc/connect", json=profile(old) | {"sk": "dummy-rotated"})
             assert res.status_code == 507 and "private disk" not in res.text
-            assert path.read_bytes() == prior and list(path.parent.iterdir()) == [path]
+            assert path.read_bytes() == prior
+            assert set(x.name for x in path.parent.iterdir()) == {path.name, ".initialized.vault"}
             assert fleet.accounts["volc"] is old and not old.paused and not fleet.pending
 
     asyncio.run(run())

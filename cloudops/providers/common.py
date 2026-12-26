@@ -9,7 +9,12 @@ def fen(n):
 
 
 def env(name):
-    val = os.environ.get(name)
+    from cloudops.agent_secrets import variables
+
+    if os.environ.get("CLOUDOPS_AGENT_VAULT") and name != "RELEASE_SHA":
+        val = variables().get(name)
+    else:
+        val = os.environ.get(name)
     if not val:
         raise ValueError("configuration missing")
     return val

@@ -6,7 +6,6 @@ import json
 import os
 import re
 import socket
-import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -15,6 +14,9 @@ import httpx
 from fastapi import HTTPException
 
 from cloudops.store import encode
+from cloudops.vault import Vault
+
+from . import robot
 
 SUFFIXES = {"responses": "/responses", "chat": "/chat/completions", "messages": "/messages"}
 FIELDS = {"id", "label", "base", "protocol", "model", "timeout", "tokens", "key"}
@@ -125,6 +127,39 @@ def form(payload, previous=None):
     return cfg
 
 
+def validate_models(data):
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"version", "active", "profiles"}
+        or type(data["version"]) is not int
+        or not isinstance(data["profiles"], dict)
+        or not isinstance(data["active"], str)
+        or (data["active"] and data["active"] not in data["profiles"])
+    ):
+        raise ValueError
+    for identity, record in data["profiles"].items():
+        if (
+            not re.fullmatch("[0-9a-f]{16}", identity)
+            or not isinstance(record, dict)
+            or set(record) != FIELDS | {"verified"}
+            or record["id"] != identity
+        ):
+            raise ValueError
+        parsed = form({k: record[k] for k in FIELDS})
+        if any(record[k] != v for k, v in parsed.items()):
+            raise ValueError
+        if type(record["verified"]) is not int or (
+            data["active"] == identity and (not record["verified"] or not record["key"])
+        ):
+            raise ValueError
+
+
+def console_vault(root, **options):
+    return Vault(
+        root, "console", {"models.json": validate_models, robot.FILE: robot.validate}, **options
+    )
+
+
 class Profiles:
     def __init__(self, root=Path("runtime/private")):
         self.root = Path(root)
@@ -132,27 +167,10 @@ class Profiles:
         self.value = {"version": 0, "active": "", "profiles": {}}
         self.error = False
         try:
-            if self.path.is_file():
-                data = json.loads(self.path.read_text(encoding="utf8"))
-                if (
-                    set(data) != {"version", "active", "profiles"}
-                    or type(data["version"]) is not int
-                ):
-                    raise ValueError
-                if data["active"] and data["active"] not in data["profiles"]:
-                    raise ValueError
-                for identity, record in data["profiles"].items():
-                    if not re.fullmatch("[0-9a-f]{16}", identity) or record["id"] != identity:
-                        raise ValueError
-                    parsed = form({k: record[k] for k in FIELDS})
-                    if any(record[k] != v for k, v in parsed.items()):
-                        raise ValueError
-                    if type(record["verified"]) is not int or (
-                        data["active"] == identity and (not record["verified"] or not record["key"])
-                    ):
-                        raise ValueError
-                self.value = data
-        except (HTTPException, TypeError, AttributeError, ValueError, OSError, KeyError):
+            self.vault = console_vault(self.root)
+            self.value = self.vault.read(self.path.name) or self.value
+        except OSError:
+            self.vault = None
             self.error = True
 
     def current(self):
@@ -163,6 +181,7 @@ class Profiles:
             "version": self.value["version"],
             "active": self.value["active"],
             "storage_error": self.error,
+            "encrypted": not self.error,
             "profiles": [
                 {
                     **{k: item[k] for k in (FIELDS | {"verified"}) - {"key"}},
@@ -181,23 +200,11 @@ class Profiles:
     def commit(self, profiles, active):
         next_value = {"version": self.value["version"] + 1, "active": active, "profiles": profiles}
         try:
-            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-            with tempfile.NamedTemporaryFile(
-                dir=self.root, mode="w", encoding="utf8", delete=False
-            ) as temp:
-                path = Path(temp.name)
-                try:
-                    os.chmod(path, 0o600)
-                    temp.write(encode(next_value))
-                    temp.flush()
-                    os.fsync(temp.fileno())
-                finally:
-                    temp.close()
-            os.replace(path, self.path)
+            if not self.vault:
+                raise OSError
+            self.vault.write(self.path.name, next_value)
         except OSError:
-            if "path" in locals():
-                path.unlink(missing_ok=True)
-            raise HTTPException(503, "无法写入本机模型配置") from None
+            raise HTTPException(503, "无法写入本机加密配置") from None
         self.value = next_value
 
     def change(self, op, payload):

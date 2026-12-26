@@ -4,18 +4,47 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
 
 
+def legacy_collector():
+    from pc.accounts import Fleet
+
+    from cloudops.vault import FORMAT
+
+    assert not Path("vault-keys/console.key").exists()
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        path = root / "identities/xiong1.json"
+        path.parent.mkdir(mode=0o700)
+        key = uuid.uuid4().hex
+        data = dict(
+            ak=uuid.uuid4().hex, sk=key, region="ap-guangzhou", scopes=["bill"], confirmed=True
+        )
+        path.write_text(json.dumps(data))
+        for _ in range(2):
+            without_network = Fleet(root, root / "prefs.json")
+            assert without_network.accounts["xiong1"].keys == (data["ak"], key)
+            assert json.loads(path.read_bytes())["format"] == FORMAT
+            assert key not in path.read_text() and path.stat().st_mode & 0o777 == 0o600
+    print("Offline cloud migration and encrypted restart passed.")
+
+
 def inside():
     import httpx
+    from pc.external import console_vault
+
+    from cloudops.vault import FORMAT
 
     assert os.getuid() == 10001
     assert not Path("config.local.json").exists()
     assert not Path("runtime/identities").exists()
     assert not list(Path("pc").glob("test*.py"))
+    assert not Path("pc/conftest.py").exists()
+    assert not Path("vault-keys/collector.key").exists()
     assert all(not k.startswith(("DING_", "OPENAI_", "TCLOUD_")) for k in os.environ)
     base = "http://127.0.0.1:8080"
     with httpx.Client(base_url=base, timeout=8, trust_env=False) as client:
@@ -77,6 +106,9 @@ def inside():
         links = client.get("/console/links").raise_for_status().json()
         assert (
             links["ding"]["mode"] == "local"
+            and not links["ding"]["credentials"]["configured"]
+            and not links["ding"]["credentials"]["storage_error"]
+            and links["ai"]["encrypted"]
             and not links["ai"]["active"]
             and not links["ai"]["profiles"]
         )
@@ -96,13 +128,41 @@ def inside():
             "timeout": 10,
             "tokens": 400,
             "model": "fixture",
-            "key": "",
+            "key": uuid.uuid4().hex,
         }
         saved = (
             client.post("/console/models/save", json={"profile": record, "version": 0})
             .raise_for_status()
             .json()
         )
+        robot = {k: uuid.uuid4().hex for k in ("client_id", "client_secret", "robot_code")}
+        endpoint = "/console/stream/credentials/"
+        change = {**robot, "revision": links["ding"]["credentials"]["revision"]}
+        assert (
+            client.post(
+                endpoint + "save", headers={"Origin": "https://wrong.invalid"}, json=change
+            ).status_code
+            == 403
+        )
+        assert client.post(endpoint + "save", json=change).json() == {"ok": True}
+        latest = client.get("/console/links").raise_for_status()
+        assert all(value not in latest.text for value in [*robot.values(), record["key"]])
+        ding = latest.json()["ding"]
+        assert ding["credentials"]["encrypted"] and ding["mode"] == "local"
+        root = Path("runtime/private")
+        files = console_vault(root)
+        for name in ("models.json", "dingtalk.json"):
+            path = root / name
+            assert path.stat().st_mode & 0o777 == 0o600
+            assert json.loads(path.read_bytes())["format"] == FORMAT
+            assert all(value not in path.read_text() for value in [*robot.values(), record["key"]])
+        assert files.read("dingtalk.json") == robot
+        assert files.read("models.json")["profiles"][saved["id"]]["key"] == record["key"]
+        assert client.post(
+            endpoint + "remove",
+            json={"revision": ding["credentials"]["revision"], "confirmed": True},
+        ).is_success
+        assert files.read("dingtalk.json") == {"removed": True}
         assert (
             client.post(
                 "/console/models/activate", json={"id": saved["id"], "version": 1}
@@ -148,6 +208,8 @@ def smoke(image):
         "/tmp:rw,mode=1777",
         "--tmpfs",
         "/app/runtime:rw,uid=10001,gid=10001,mode=0700",
+        "--tmpfs",
+        "/app/vault-keys:rw,uid=10001,gid=10001,mode=0700",
     ]
     containers = []
     docker("network", "create", "--internal", name, stdout=subprocess.DEVNULL)
@@ -190,6 +252,16 @@ def smoke(image):
             input=Path(__file__).read_bytes(),
             timeout=130,
         )
+        docker(
+            "exec",
+            "-i",
+            containers[0],
+            "python",
+            "-",
+            "--legacy",
+            input=Path(__file__).read_bytes(),
+            timeout=30,
+        )
     except Exception:
         for identity in containers:
             subprocess.run(["docker", "logs", "--tail", "18", identity], check=False)
@@ -209,5 +281,7 @@ if __name__ == "__main__":
         raise SystemExit("Run smoke tests with Python assertions enabled")
     if sys.argv[1] == "--inside":
         inside()
+    elif sys.argv[1] == "--legacy":
+        legacy_collector()
     else:
         smoke(sys.argv[1])

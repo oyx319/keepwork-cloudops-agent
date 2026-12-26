@@ -11,7 +11,7 @@ services:
   collector:
     <<: *runtime
     command: ["python","-m","uvicorn","pc.accounts:app","--host","0.0.0.0","--port","8091","--no-access-log","--log-level","critical"]
-    volumes: ["collector-data:/app/runtime"]
+    volumes: ["collector-data:/app/runtime", "collector-keys:/app/vault-keys"]
     healthcheck:
       test: ["CMD","python","-c","import httpx; httpx.get('http://127.0.0.1:8091/console/accounts',headers={'X-CloudOps':'local'},trust_env=False).raise_for_status()"]
       interval: 10s
@@ -26,7 +26,7 @@ services:
     depends_on:
       collector:
         condition: service_healthy
-    volumes: ["runtime:/app/runtime"]
+    volumes: ["runtime:/app/runtime", "console-keys:/app/vault-keys"]
     ports: ["127.0.0.1:${CLOUDOPS_PORT:-8080}:8080"]
     healthcheck:
       test: ["CMD","python","-c","from urllib.request import urlopen; import json; assert json.load(urlopen('http://127.0.0.1:8080/healthz',timeout=4))['status']=='ok'"]
@@ -37,3 +37,5 @@ services:
 volumes:
   collector-data:
   runtime:
+  collector-keys:
+  console-keys:

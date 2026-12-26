@@ -15,7 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from cloudops.app import app, settings
 from cloudops.rsi.knowledge import SKILLS, replay, vectors
 
-from . import advisor, drafts, lab, learning, streaming, work
+from . import advisor, drafts, lab, learning, robot, streaming, work
 
 ROOT = Path(__file__).parent
 MARKER = Path("runtime/simulate-until")
@@ -37,6 +37,7 @@ async def pc_lifespan(application):
         work.setup(application.state.store)
         learning.setup(application.state.store)
         application.state.advisor = advisor.Advisor()
+        application.state.robot = robot.Robot(application.state.advisor.profiles.vault)
         task = application.state.console_stream = streaming.subscribe(application)
         try:
             yield

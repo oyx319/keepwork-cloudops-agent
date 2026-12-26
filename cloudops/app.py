@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
+from cloudops.agent_secrets import variables
 from cloudops.agents.engine import stale_sources, sweep
 from cloudops.integrations.diagnose import diagnose
 from cloudops.integrations.ding import deliver, stream
@@ -80,6 +81,7 @@ async def worker(app):
 @asynccontextmanager
 async def lifespan(app):
     cfg = app.state.cfg = settings()
+    variables()  # Fail closed before scheduling work if an installed vault cannot be opened.
     app.state.last = 0
     store = app.state.store = Store(Path(cfg["runtime"]) / "ops.db")
     jobs = []

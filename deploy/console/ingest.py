@@ -6,7 +6,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from .accounts import READERS, store_identity, validate
+from .accounts import READERS, cloud_vault, validate
 
 
 def ingest():
@@ -20,8 +20,9 @@ def ingest():
         validate(name, item, False)
     if len({item["ak"] for item in data.values()}) != len(data):
         raise ValueError
+    vault = cloud_vault(root)
     for name, item in data.items():
-        store_identity(root / (name + ".json"), {**item, "profile_id": secrets.token_hex(16)})
+        vault.write(name + ".json", {**item, "profile_id": secrets.token_hex(16)})
     print("Imported four account profiles.")
 
 

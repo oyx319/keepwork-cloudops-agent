@@ -5,7 +5,6 @@ import json
 import os
 import re
 import secrets
-import tempfile
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -14,6 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 
 from cloudops.agents.engine import CST
+from cloudops.vault import Vault, VaultError
 
 from .costbook import CostBook, routes
 from .readers import READERS, NotReady
@@ -35,19 +35,24 @@ REGIONS = {
 REGIONS["xiong2"] = REGIONS["xiong1"]
 
 
+def check_identity_document(name, data):
+    profile = dict(data)
+    profile_id = profile.pop("profile_id", None)
+    if profile_id is not None and not re.fullmatch("[0-9a-f]{32}", profile_id):
+        raise ValueError
+    validate(name, profile, False)
+
+
+def cloud_vault(root, **options):
+    checks = {
+        f"{name}.json": lambda data, name=name: check_identity_document(name, data)
+        for name in READERS
+    }
+    return Vault(root, "collector", checks, **options)
+
+
 def store_identity(path, data):
-    """Only the collector can mount this directory. Never create a public intermediate file."""
-    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
-    temp = Path(tmp.name)
-    try:
-        with tmp as out:
-            out.write(json.dumps(data).encode("utf8"))
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
+    cloud_vault(path.parent).write(path.name, data)
 
 
 def read_archive(path):
@@ -166,6 +171,7 @@ class Account:
         return dict(
             id=self.name,
             revision=self.revision,
+            encrypted=self.source == "file" and not self.issue,
             source=self.source,
             regions=REGIONS[self.name],
             region=self.region,
@@ -265,6 +271,7 @@ class Fleet:
         self.import_error = False
         self.saved = {}
         self.pending = {}
+        self.vault = cloud_vault(self.state.parent / "identities")
         if state.is_file():
             self.saved = json.loads(state.read_text(encoding="utf8"))
         try:
@@ -280,13 +287,11 @@ class Fleet:
     def load_file(self, acc):
         path = self.identity_path(acc)
         pref = self.saved.get(acc.name, {})
-        if not path.is_file():
-            return
         try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            data = self.vault.read(path.name)
+            if data is None:
+                return
             profile_id = data.pop("profile_id", None)
-            if profile_id is not None and not re.fullmatch("[0-9a-f]{32}", profile_id):
-                raise ValueError
             if pref.get("profile_id") != profile_id:
                 pref = {}
             if pref:
@@ -340,7 +345,9 @@ class Fleet:
                 raise HTTPException(422)
             self.check_identity(acc, candidate, revision)
             candidate.profile_id = secrets.token_hex(16)
-            store_identity(self.identity_path(acc), {**data, "profile_id": candidate.profile_id})
+            self.vault.write(
+                self.identity_path(acc).name, {**data, "profile_id": candidate.profile_id}
+            )
             # Retire the old object so an in-flight inventory cannot switch keys mid-request.
             acc.stop()
             self.accounts[acc.name] = candidate
@@ -352,7 +359,7 @@ class Fleet:
             raise ValueError
         if not acc.keys and not acc.issue:
             raise HTTPException(409)
-        self.identity_path(acc).unlink(missing_ok=True)
+        self.vault.delete(self.identity_path(acc).name)
         acc.stop()
         self.accounts[acc.name] = Account(acc.name)
 
@@ -434,6 +441,8 @@ def attach(app):
                     if acc.source != "file" or data.keys() - {"region", "scopes"}:
                         raise ValueError
                     acc.configure(data)
+            except VaultError:
+                raise HTTPException(503, "加密存储不可用，请检查原始密钥卷与数据卷") from None
             except OSError:
                 raise HTTPException(507, "本机采集卷无法写入") from None
             except (ValueError, TypeError, AttributeError):

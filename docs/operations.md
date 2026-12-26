@@ -2,8 +2,8 @@
 
 ## 从离线演示到试运行
 
-1. 按 README 在干净环境安装项目，运行演示和测试。复制 config.example.json 到 local/config.json，创建 local/secrets.env。整个 local 目录被 Git 和 Docker 构建排除。不要把生产值填进示例文件。
-2. 为每个账号配置独立只读凭据，在部署平台的密钥管理中设置环境变量。Compose 可在受限环境读取 local/secrets.env。启动前替换所有示例域名、角色和地区，核实观测范围。SQLite 和草案目录需持久化，运行用户 UID 为 10001。
+1. 按 README 在干净环境安装项目，运行演示和测试。复制 config.example.json 到 local/config.json。整个 local 目录被 Git 和 Docker 构建排除。不要把生产值填进示例文件。
+2. 为每个账号配置独立只读凭据。独立服务的 Compose 使用加密变量文件和单独的密钥卷。原有 secrets.env 需要在构建后、首次启动前按[迁移手册](credential-storage.md)导入。启动前替换所有示例域名、角色和地区，核实观测范围。SQLite 和草案目录需持久化，运行用户 UID 为 10001。
 3. 单实例启动。保持 monitor 为 false 时只检查进程，GET /healthz 返回 standby。经部署授权后设置 monitor 为 true，先用测试环境只读数据验证。未配置 dingtalk 时通知保留在队列内，开启前先核查积压。启用回调和写能力须独立验证。
 4. 实际发布前在宿主机执行下列命令。Compose 只将健康检查端口绑定到本机。不要把健康端点当作完整覆盖证明，另设独立监测检验最后一次巡检时间和关键服务。
 

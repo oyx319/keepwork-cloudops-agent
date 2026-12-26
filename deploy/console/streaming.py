@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 import re
 import time
 from urllib.parse import urlsplit
@@ -251,11 +250,7 @@ def subscribe(app):
     if cfg.get("dingtalk") or cfg.get("live_actions") or cfg.get("stream_replies") is not True:
         raise ValueError("require isolated read-only session and explicit replies")
     validate_users(cfg)
-    if not all(os.environ.get(k, "").strip() for k in ("DING_CLIENT_ID", "DING_CLIENT_SECRET")):
-        raise ValueError("missing Stream identity")
-    client = ding.DingTalkStreamClient(
-        ding.Credential(os.environ["DING_CLIENT_ID"], os.environ["DING_CLIENT_SECRET"])
-    )
+    client = ding.DingTalkStreamClient(ding.Credential(*app.state.robot.stream_pair()))
     client.logger.disabled = True
     client.register_callback_handler(
         ding.ChatbotMessage.TOPIC, Handler(Router(cfg, app.state.store, work.costs), direct_reply)
@@ -424,6 +419,7 @@ def attach(app):
         return {
             "ai": await app.state.advisor.status(),
             "ding": {
+                "credentials": app.state.robot.public(),
                 "scenarios": SIMULATIONS,
                 "roles": ROLES,
                 **app.state.stream_state,
@@ -434,6 +430,18 @@ def attach(app):
                 else app.state.stream_state["mode"],
             },
         }
+
+    @app.post("/console/stream/credentials/{op}")
+    async def credentials(op: str, request: Request):
+        payload = await work.body(request)
+        if op not in ("save", "remove"):
+            raise HTTPException(404)
+        if app.state.console_stream is not None or app.state.cfg.get("console_stream"):
+            raise HTTPException(409, "请先关闭真实订阅再修改凭据")
+        app.state.robot.change(op, payload)
+        with app.state.store.tx() as db:
+            work.log(db, "加密保存机器人凭据" if op == "save" else "移除本机机器人凭据")
+        return {"ok": True}
 
     @app.post("/console/stream/matrix")
     async def controls(request: Request):

@@ -4,10 +4,11 @@ services:
       context: ..
     environment:
       CLOUDOPS_CONFIG: /app/config.local.json
-    env_file: ../local/secrets.env
+      CLOUDOPS_AGENT_VAULT: /app/runtime/agent-private
     volumes:
       - ../local/config.json:/app/config.local.json:ro
       - state:/app/runtime
+      - agent-keys:/app/vault-keys
     ports:
       - "127.0.0.1:8080:8080"
     read_only: true
@@ -19,3 +20,4 @@ services:
     restart: unless-stopped
 volumes:
   state:
+  agent-keys:
