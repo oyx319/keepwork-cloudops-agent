@@ -53,6 +53,7 @@ export const modules = {
   links: ["AI 与钉钉", "messages-square"],
   review: ["审批中心", "clipboard-check"],
   logs: ["操作记录", "history"],
+  users: ["成员与权限", "shield-check"],
   pc: ["本机巡检", "monitor"],
 };
 export const events = [

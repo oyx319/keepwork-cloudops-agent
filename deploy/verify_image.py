@@ -35,8 +35,10 @@ def legacy_collector():
 
 def inside():
     import httpx
+    from pc import identity
     from pc.external import console_vault
 
+    from cloudops.store import Store
     from cloudops.vault import FORMAT
 
     assert os.getuid() == 10001
@@ -70,9 +72,66 @@ def inside():
             == 403
         )
         client.headers.update({"X-CloudOps": "local", "Origin": base})
-        assert client.get("/").status_code == 200
+        assert "login.js" in client.get("/").text
+        assert client.get("/console/accounts").status_code == 401
+        assert client.get("/local-status").status_code == 401
+        assert client.get("/auth/users").status_code == 401
+        assert client.post("/console/models/save", json={}).status_code == 401
+        assert not client.get("/auth/session").json()["initialized"]
+        ticket = identity.issue_local(Store(Path("runtime/ops.db")))
+        secret = uuid.uuid4().hex
+        first = {"name": ticket["name"], "code": ticket["code"], "password": secret}
+        response = client.post("/auth/activate", json=first).raise_for_status()
+        assert "HttpOnly" in response.headers["set-cookie"]
+        assert "samesite=strict" in response.headers["set-cookie"].lower()
+        admin = client.get("/auth/session").json()["user"]
+        assert admin["role"] == "admin" and "credentials" in admin["permissions"]
+        client.headers["X-CloudOps-Session"] = admin["tag"]
+        assert "entry.js" in client.get("/").text
+        assert client.get("/auth/users").json()["users"][0]["name"] == "admin"
+        for role in ("viewer", "ops", "finance"):
+            with httpx.Client(
+                base_url=base, headers={"X-CloudOps": "local", "Origin": base}, trust_env=False
+            ) as other:
+                new = (
+                    client.post("/auth/users/create", json={"name": role, "role": role})
+                    .raise_for_status()
+                    .json()
+                )
+                other.post(
+                    "/auth/activate",
+                    json={"name": role, "password": uuid.uuid4().hex, "code": new["code"]},
+                ).raise_for_status()
+                person = other.get("/auth/session").json()["user"]
+                assert person["role"] == role
+                other.headers.update({"X-CloudOps-Session": person["tag"], "X-Role": "admin"})
+                assert other.get("/auth/users").status_code == 403
+                assert other.get("/console/work").status_code == 200
+                links = other.get("/console/links").json()
+                assert (
+                    "profiles" not in links["ai"] and "revision" not in links["ding"]["credentials"]
+                )
+                for path in (
+                    "accounts/xiong1/connect",
+                    "accounts/volc/save",
+                    "accounts/qiniu/forget",
+                    "models/save",
+                    "models/test",
+                    "models/delete",
+                    "models/activate",
+                    "stream/credentials/save",
+                    "stream/credentials/remove",
+                ):
+                    assert other.post("/console/" + path, json={"role": "admin"}).status_code == 403
+                assert other.post("/auth/logout").is_success
+                assert other.get("/console/work").status_code == 401
+        print("PC activation, authentication and administrator-only credential access passed.")
         for js in [
             "app",
+            "login",
+            "entry",
+            "session",
+            "members",
             "accounts",
             "operations",
             "links",
@@ -185,6 +244,14 @@ def inside():
         packet = client.get("/console/learning/packet").raise_for_status().json()
         assert "checks" in packet and sum(packet["checks"].values()) >= 40
         assert not client.get("/console/work").raise_for_status().json()["cases"]
+        client.post("/auth/logout").raise_for_status()
+        assert client.get("/console/accounts").status_code == 401
+        client.post("/auth/login", json={"name": "admin", "password": secret}).raise_for_status()
+        assert (
+            client.get("/console/accounts").status_code == 401
+        )  # An old tab cannot use a new cookie.
+        client.headers["X-CloudOps-Session"] = client.get("/auth/session").json()["user"]["tag"]
+        assert client.get("/console/accounts").status_code == 200
         print("Isolated PC console, collector, external settings, Stream and RSI passed.")
 
 
@@ -213,8 +280,15 @@ def smoke(image):
     ]
     containers = []
     docker("network", "create", "--internal", name, stdout=subprocess.DEVNULL)
+    bridge = name + "-bridge"
+    docker("volume", "create", bridge, stdout=subprocess.DEVNULL)
     try:
-        for kind, module, port in [("collector", "accounts", "8091"), ("console", "web", "8080")]:
+        for kind, module in [("collector", "accounts"), ("console", "web")]:
+            listener = (
+                ["--uds", "/app/bridge/collector.sock"]
+                if kind == "collector"
+                else ["--host", "0.0.0.0", "--port", "8080"]
+            )
             args = [
                 *common,
                 "--network-alias",
@@ -223,15 +297,14 @@ def smoke(image):
                 name + "-" + kind,
                 "--env",
                 "CLOUDOPS_CONFIG=/app/pc.example.json",
+                "--volume",
+                bridge + ":/app/bridge" + (":ro" if kind == "console" else ""),
                 image,
                 "python",
                 "-m",
                 "uvicorn",
                 "pc." + module + ":app",
-                "--host",
-                "0.0.0.0",
-                "--port",
-                port,
+                *listener,
                 "--no-access-log",
             ]
             result = docker(*args, stdout=subprocess.PIPE)
@@ -273,6 +346,7 @@ def smoke(image):
                 check=False,
                 stdout=subprocess.DEVNULL,
             )
+        docker("volume", "rm", bridge, stdout=subprocess.DEVNULL)
         docker("network", "rm", name, stdout=subprocess.DEVNULL)
 
 

@@ -1,0 +1,281 @@
+.sign-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 32px;
+  background:
+    radial-gradient(ellipse at 10% 5%, #e2ecff, transparent 55%), #f3f6fb;
+}
+.sign-shell {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  padding: 0;
+  margin: 0;
+  width: min(925px, 100%);
+  min-height: 560px;
+  border-radius: 22px;
+  background: white;
+  box-shadow:
+    0 24px 64px #173c8214,
+    0 4px 12px #223e7108;
+  overflow: hidden;
+}
+.sign-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 44px;
+  color: white;
+  background:
+    radial-gradient(ellipse at 78% 49%, #448dff88, transparent 61%),
+    linear-gradient(150deg, #1e3fac, #305fe3 50%, #203ba8);
+}
+.sign-logo {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+}
+.sign-logo img {
+  background: white;
+  padding: 4px;
+  width: 38px;
+  border-radius: 11px;
+}
+.sign-art {
+  margin: 30px -20px;
+}
+.sign-art svg {
+  width: 100%;
+  display: block;
+}
+.sign-intro b {
+  font-size: 25px;
+  font-weight: 600;
+}
+.sign-intro p {
+  margin-top: 7px;
+  color: #dfeaff;
+  font-size: 14px;
+}
+.sign-panel {
+  align-self: center;
+  min-width: 0;
+  padding: 45px clamp(38px, 5vw, 70px);
+}
+.sign-panel h1 {
+  font-size: 26px;
+  color: #122346;
+  margin-bottom: 6px;
+}
+.sign-panel #hint {
+  color: #64738c;
+  margin-bottom: 24px;
+}
+.sign-panel [hidden] {
+  display: none !important;
+}
+.sign-panel #login:not([hidden]),
+.access-field {
+  display: grid;
+  gap: 17px;
+  min-width: 0;
+}
+.access-field {
+  font-weight: 550;
+  font-size: 13px;
+  gap: 7px;
+}
+.access-field .input {
+  min-width: 0;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 10px 12px;
+  background: white;
+  height: 43px;
+  color: var(--ink);
+}
+.access-field input[readonly] {
+  background: #f7f9fc;
+}
+.access-field input::placeholder {
+  color: #8c99ae;
+}
+#bootstrap {
+  padding: 14px;
+  color: #365384;
+  border-radius: 10px;
+  font-size: 13px;
+  background: #eff5ff;
+  line-height: 1.7;
+}
+.setup-command {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 9px;
+  padding: 10px;
+  background: white;
+  gap: 6px;
+  font-size: 12px;
+  border: 1px solid #d7e3fa;
+  border-radius: 7px;
+}
+.setup-command code {
+  overflow-wrap: anywhere;
+  font-family: Consolas, monospace;
+  color: #193867;
+  user-select: all;
+}
+.setup-command .link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.sign-panel #enter {
+  height: 44px;
+  font-size: 15px;
+  margin-top: 4px;
+}
+#switch {
+  font-size: 13px;
+  justify-self: center;
+}
+.access-error {
+  color: #b22b36;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.access-error:empty {
+  display: none;
+}
+.sign-error {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  gap: 24px;
+  text-align: center;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.person span {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 33px;
+  color: #315be0;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ecf1ff;
+}
+.person b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.member-links .btn {
+  width: 100%;
+  height: 40px;
+}
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 4px 22px 10px;
+}
+.role-grid > div {
+  padding: 18px;
+  background: #f7f9fc;
+  border: 1px solid #edf0f6;
+  border-radius: 12px;
+}
+.role-grid p {
+  color: #54647b;
+  line-height: 1.75;
+  margin-top: 12px;
+  font-size: 13px;
+}
+#profile {
+  text-align: left;
+}
+#profile div {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#profile .i {
+  width: 14px;
+  color: #75849e;
+}
+#access-form > button {
+  min-height: 39px;
+}
+@media (max-width: 1020px) {
+  .role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 790px) {
+  .sign-screen {
+    padding: 18px;
+  }
+  .sign-shell {
+    width: min(465px, 100%);
+    display: block;
+    min-height: auto;
+    border-radius: 17px;
+  }
+  .sign-panel {
+    padding: 28px 25px 34px;
+  }
+  .sign-panel h1 {
+    font-size: 22px;
+  }
+  .sign-brand {
+    flex-direction: row;
+    padding: 21px 24px;
+    align-items: center;
+  }
+  .sign-logo {
+    font-size: 19px;
+    gap: 8px;
+  }
+  .sign-logo img {
+    width: 31px;
+  }
+  .sign-intro b {
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .sign-art,
+  .sign-intro p,
+  #profile .i {
+    display: none;
+  }
+  .access-field .input {
+    font-size: 16px;
+  }
+  .role-grid {
+    padding: 2px 14px 6px;
+    gap: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .role-grid {
+    grid-template-columns: 1fr;
+  }
+  .sign-screen {
+    padding: 11px;
+  }
+  .sign-panel {
+    padding: 22px 18px;
+  }
+  .sign-brand {
+    padding: 18px;
+  }
+}

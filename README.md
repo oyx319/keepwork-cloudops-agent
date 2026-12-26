@@ -11,9 +11,15 @@ docker build -t keepwork-cloudops-agent:preview .
 docker compose -f deploy/compose.pc.yaml up -d --wait
 ```
 
-打开[运营总览](http://127.0.0.1:8080/#overview)。与已有后台并行体验时先设置环境变量 `CLOUDOPS_PORT=18080`，使用独立的 Compose 项目和数据卷。请阅读[本机配置与隐私边界](docs/pc-console.md)。
+打开[运营总览](http://127.0.0.1:8080/#overview)。新安装和旧版首次升级都没有默认密码。在本机终端运行以下命令，使用 20 分钟内有效的一次性激活码，为 `admin` 设置自己的密码。初始化后从[成员与权限](http://127.0.0.1:8080/#users)添加成员。每个人使用独立账号。详见[首次登录、角色与恢复](docs/console-access.md)。
 
-在[云账号管理](http://127.0.0.1:8080/#accounts)选择“添加云服务”，为每个账号分别填写专用只读凭据。确认授权范围后点“验证并保存”。在账号的“管理”中可更换或移除本机凭据。请勿在源码、示例文件或 GitHub Actions 中填写云密钥。
+```sh
+docker compose -f deploy/compose.pc.yaml exec -T cloudops python -m pc.access setup
+```
+
+与已有后台并行体验时先设置环境变量 `CLOUDOPS_PORT=18080`，使用独立的 Compose 项目和数据卷。请阅读[本机配置与隐私边界](docs/pc-console.md)。
+
+只有管理员可以配置云服务、模型和钉钉凭据。在[云账号管理](http://127.0.0.1:8080/#accounts)选择“添加云服务”，为每个账号分别填写专用只读凭据。确认授权范围后点“验证并保存”。在账号的“管理”中可更换或移除本机凭据。请勿在源码、示例文件或 GitHub Actions 中填写云密钥。
 
 云账号、外部模型和钉钉机器人配置使用 AES-256-GCM 加密。第一次启动会迁移旧版账号与模型文件。采集器和控制台各有独立密钥卷。**请分别备份密钥和数据，升级时保留原有项目名与卷。** 已有部署请先看[加密迁移和恢复手册](docs/credential-storage.md)。在“AI 与钉钉”填写机器人凭据不会开启真实订阅。
 

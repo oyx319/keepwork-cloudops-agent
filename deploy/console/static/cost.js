@@ -1,4 +1,5 @@
 import { clouds } from "./data.js";
+import { call as fetch } from "./session.js";
 import { usableBill } from "./risk.js";
 const keys = ["xiong1", "xiong2", "volc", "qiniu"];
 const names = Object.fromEntries(keys.map((k, i) => [k, clouds[i].label]));

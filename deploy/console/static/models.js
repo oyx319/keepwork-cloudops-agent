@@ -1,3 +1,5 @@
+import { call as fetch } from "./session.js";
+
 const presets = [
   ["自定义兼容接口", "chat", "", ""],
   ["OpenAI", "responses", "https://api.openai.com/v1", "gpt-4o-mini"],

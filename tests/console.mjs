@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { integrations } from "../deploy/console/static/links.js";
+import { allowed, call } from "../deploy/console/static/session.js";
 import {
   buckets,
   coverageCounts,
@@ -138,6 +139,7 @@ test("robot settings mask inputs, clear them on save and keep the real stream of
   const render = (v) => v;
   const panel = integrations(
     {
+      can: () => true,
       drawer,
       api: async () => state,
       esc: render,
@@ -182,4 +184,93 @@ test("robot settings mask inputs, clear them on save and keep the real stream of
   assert.match(markup, /type="checkbox" required/);
   state.ding.mode = "subscribed";
   assert.doesNotMatch(panel.view(), /更换机器人凭据|移除凭据/);
+});
+
+test("role-specific action visibility applies across panels and shortcuts", async () => {
+  const member =
+    (...perms) =>
+    (action) =>
+      allowed(action, (k) => perms.includes(k));
+  const view = member("read");
+  const ops = member(
+    "sync",
+    "billing_sync",
+    "advice",
+    "track",
+    "drill",
+    "rsi",
+    "replay",
+  );
+  const finance = member("budget", "billing_sync", "review");
+  for (const key of [
+    "cloud-add",
+    "cloud-credentials",
+    "cloud-forget",
+    "cloud-resume",
+    "cloud-pause",
+    "links-model-add",
+    "links-model-delete",
+    "links-model-test",
+    "links-robot-save",
+    "links-robot-remove",
+    "member-role",
+    "member-reset",
+    "member-manage",
+  ]) {
+    assert.ok(!view(key) && !ops(key) && !finance(key), key);
+    assert.ok(member("members", "credentials")(key));
+  }
+  for (const key of [
+    "cloud-sync",
+    "cloud-all",
+    "links-brief",
+    "work-submit",
+    "work-track",
+    "draft-candidate",
+    "learn-run",
+    "drill",
+  ]) {
+    assert.ok(!view(key) && ops(key) && !finance(key), key);
+  }
+  for (const key of ["cost-budget", "work-review", "work-return"]) {
+    assert.ok(!view(key) && !ops(key) && finance(key), key);
+  }
+  assert.ok(!view("cost-sync") && ops("cost-sync") && finance("cost-sync"));
+  assert.ok(view("cloud-config") && view("identity-profile"));
+  await assert.rejects(call("https://example.invalid/console/accounts"));
+});
+
+test("read-only integrations render with redacted credentials and no model metadata", async (t) => {
+  const original = globalThis.document;
+  globalThis.document = { addEventListener() {} };
+  t.after(() => {
+    if (original == null) delete globalThis.document;
+    else globalThis.document = original;
+  });
+  const pass = (v) => v;
+  const panel = integrations(
+    {
+      can: () => false,
+      drawer: { addEventListener() {} },
+      esc: pass,
+      icon: pass,
+      pill: pass,
+      btn: () => "",
+      card: (label, body) => body,
+      section: pass,
+      soft: (label, body) => body,
+      api: async () => ({
+        ai: { mode: "external", ready: true, encrypted: true },
+        ding: { mode: "local", credentials: { configured: true } },
+      }),
+    },
+    { plugins() {} },
+  );
+  await panel.load();
+  const text = panel.view();
+  assert.match(text, /仅管理员/);
+  assert.doesNotMatch(
+    text,
+    /输入密钥|配置机器人凭据|更换机器人凭据|stream-role|brief-scope|添加模型|undefined/,
+  );
 });

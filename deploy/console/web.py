@@ -4,7 +4,6 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException, Request
@@ -15,7 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from cloudops.app import app, settings
 from cloudops.rsi.knowledge import SKILLS, replay, vectors
 
-from . import advisor, drafts, lab, learning, robot, streaming, work
+from . import access, advisor, drafts, identity, lab, learning, robot, streaming, work
 
 ROOT = Path(__file__).parent
 MARKER = Path("runtime/simulate-until")
@@ -35,6 +34,8 @@ async def pc_lifespan(application):
         raise ValueError("PC profile requires isolated local monitoring")
     async with original_lifespan(application):
         work.setup(application.state.store)
+        identity.setup(application.state.store)
+        application.state.access_lock = asyncio.Lock()
         learning.setup(application.state.store)
         application.state.advisor = advisor.Advisor()
         application.state.robot = robot.Robot(application.state.advisor.profiles.vault)
@@ -48,6 +49,7 @@ async def pc_lifespan(application):
 
 
 app.router.lifespan_context = pc_lifespan
+access.attach(app)
 work.attach(app)
 advisor.attach(app)
 lab.attach(app)
@@ -97,12 +99,10 @@ async def account_proxy(request: Request, name: str = "", op: str = ""):
         if not cost:
             path += f"/{name}/{op}"
     try:
-        async with httpx.AsyncClient(
-            trust_env=False, timeout=42 if op == "connect" else 4
-        ) as client:
+        async with work.collector(42 if op == "connect" else 4) as client:
             response = await client.request(
                 request.method,
-                "http://collector:8091" + path,
+                path,
                 content=content,
                 headers={"X-CloudOps": "local", "Content-Type": "application/json"},
             )
@@ -124,20 +124,16 @@ async def account_proxy(request: Request, name: str = "", op: str = ""):
         label = op_label.get(path.split("/")[-1], "更新采集设置")
         with app.state.store.tx() as db:
             work.log(db, label, name if not cost else "")
-    return work.decorate(response.json()) if path == "/console/costs" else response.json()
+    result = response.json()
+    if path == "/console/accounts" and "credentials" not in request.state.user["permissions"]:
+        for account in result["accounts"]:
+            account.pop("revision", None)
+    return work.decorate(result) if path == "/console/costs" else result
 
 
 @app.middleware("http")
 async def local_only(request: Request, call_next):
-    if request.method not in {"GET", "HEAD"}:
-        origin = urlsplit(request.headers.get("origin", ""))
-        if (
-            origin.netloc != request.headers["host"]
-            or origin.scheme != "http"
-            or request.headers.get("X-CloudOps") != "local"
-        ):
-            return Response(status_code=403)
-    response = await call_next(request)
+    response = await access.guard(request, call_next)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -146,7 +142,7 @@ async def local_only(request: Request, call_next):
         "connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
     )
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Referrer-Policy"] = "same-origin"
     return response
 
 
@@ -158,8 +154,8 @@ def remaining():
 
 
 @app.get("/")
-def index():
-    return FileResponse(ROOT / "index.html")
+def index(request: Request):
+    return FileResponse(ROOT / ("index.html" if request.state.user else "login.html"))
 
 
 @app.get("/local-probe.js")

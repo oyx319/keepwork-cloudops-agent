@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>登录 · CloudOps 多云运营中心</title>
+    <link rel="icon" href="/ui/logo.svg" />
+    <link rel="stylesheet" href="/ui/style.css" />
+    <link rel="stylesheet" href="/ui/access.css" />
+  </head>
+  <body class="sign-screen">
+    <main class="sign-shell">
+      <section class="sign-brand">
+        <div class="sign-logo"><img src="/ui/logo.svg" alt="" />CloudOps</div>
+        <div class="sign-art" aria-hidden="true">
+          <svg viewBox="0 0 340 232" fill="none">
+            <g stroke="#c8e2ff" stroke-width="1.2">
+              <ellipse
+                cx="170"
+                cy="125"
+                rx="145"
+                ry="53"
+                opacity=".3"
+                transform="rotate(-24 170 125)"
+              />
+              <ellipse
+                cx="170"
+                cy="125"
+                rx="145"
+                ry="53"
+                opacity=".3"
+                transform="rotate(24 170 125)"
+              />
+              <ellipse
+                cx="170"
+                cy="125"
+                rx="168"
+                ry="74"
+                opacity=".16"
+                transform="rotate(24 170 125)"
+              />
+              <circle
+                cx="170"
+                cy="120"
+                r="88"
+                stroke-dasharray="3 7"
+                opacity=".6"
+              />
+            </g>
+            <g fill="#99dbff">
+              <circle cx="52" cy="57" r="4" />
+              <circle cx="287" cy="59" r="5" />
+              <circle cx="124" cy="47" r="3" />
+              <circle cx="43" cy="150" r="3" />
+            </g>
+            <g fill="#fff">
+              <circle cx="69" cy="189" r="3" />
+              <circle cx="269" cy="189" r="4" />
+              <circle cx="248" cy="85" r="3" />
+            </g>
+            <path
+              d="M170 48c15 15 31 20 55 24v45c0 41-27 63-55 76-28-13-55-35-55-76V72c24-4 40-9 55-24Z"
+              stroke="#c4e1ff"
+              stroke-width="1.5"
+              fill="#93c8ff"
+              fill-opacity=".22"
+            />
+            <path
+              d="M170 61q18 15 44 20v36c0 32-20 51-44 64-24-13-44-32-44-64V81q26-5 44-20Z"
+              fill="#f3f9ff"
+            />
+            <path
+              d="m148 119 15 15 30-32"
+              stroke="#3165ef"
+              stroke-width="8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+        <div class="sign-intro">
+          <b>多云运营中心</b>
+          <p>统一查看云资源、费用与风险</p>
+        </div>
+      </section>
+      <section class="sign-panel">
+        <h1 id="heading">登录运营后台</h1>
+        <p id="hint">正在检查本机服务…</p>
+        <form id="login" hidden method="post">
+          <div id="bootstrap" hidden>
+            <p>
+              在此电脑的 PowerShell 中运行命令，获取 20
+              分钟内有效的一次性激活码。
+            </p>
+            <div class="setup-command">
+              <code id="command"></code>
+              <button type="button" class="link" id="copy">复制命令</button>
+            </div>
+          </div>
+          <label class="access-field"
+            >用户名
+            <input
+              id="username"
+              class="input"
+              name="username"
+              autocomplete="username"
+              required
+              minlength="3"
+              maxlength="32"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="输入登录用户名"
+            />
+          </label>
+          <label class="access-field" id="ticket" hidden
+            >一次性激活码
+            <input
+              id="code"
+              class="input"
+              type="password"
+              name="code"
+              autocomplete="one-time-code"
+              maxlength="64"
+              placeholder="输入激活码"
+            />
+          </label>
+          <label class="access-field"
+            ><span id="pass-label">密码</span>
+            <input
+              id="secret"
+              class="input"
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              minlength="15"
+              maxlength="128"
+              required
+              placeholder="输入登录密码"
+            />
+          </label>
+          <label class="access-field" id="confirm" hidden
+            >确认新密码
+            <input
+              id="again"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              minlength="15"
+              maxlength="128"
+              placeholder="再次输入新密码"
+            />
+          </label>
+          <p id="error" class="access-error" role="alert"></p>
+          <button class="btn primary" id="enter" type="submit">登录</button>
+          <button type="button" id="switch" class="link" hidden>
+            使用激活码
+          </button>
+        </form>
+        <button type="button" class="btn" id="retry" hidden>重试</button>
+        <noscript>请启用 JavaScript 后访问运营后台。</noscript>
+      </section>
+    </main>
+    <script type="module" src="/ui/login.js"></script>
+  </body>
+</html>

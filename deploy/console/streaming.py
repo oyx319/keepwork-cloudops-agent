@@ -416,10 +416,18 @@ def attach(app):
     async def links(request: Request):
         work.require_local(request)
         task = app.state.console_stream
+        ai = await app.state.advisor.status()
+        credentials = app.state.robot.public()
+        user = getattr(request.state, "user", None)
+        if user and "credentials" not in user["permissions"]:
+            credentials.pop("revision", None)
+            ai = {
+                k: ai[k] for k in ("mode", "ready", "encrypted", "storage_error", "last") if k in ai
+            }
         return {
-            "ai": await app.state.advisor.status(),
+            "ai": ai,
             "ding": {
-                "credentials": app.state.robot.public(),
+                "credentials": credentials,
                 "scenarios": SIMULATIONS,
                 "roles": ROLES,
                 **app.state.stream_state,

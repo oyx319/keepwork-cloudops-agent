@@ -1,4 +1,5 @@
 import { accountKeys } from "./operations.js";
+import { call as fetch } from "./session.js";
 import { modelUI } from "./models.js";
 import { clouds, skillNames } from "./data.js";
 
@@ -17,6 +18,7 @@ const options = (arr, val, label) =>
     .join("");
 export function integrations(
   {
+    can,
     esc,
     icon,
     api,
@@ -89,6 +91,15 @@ export function integrations(
   }
   function robotSettings(ding) {
     const account = ding.credentials;
+    if (!can("credentials"))
+      return soft(
+        "机器人凭据",
+        (account?.storage_error
+          ? "存储异常"
+          : account?.configured
+            ? "已加密保存"
+            : "未配置") + " · 仅管理员可更改。",
+      );
     if (!account || account.storage_error)
       return soft("机器人凭据不可用", "请检查原始密钥卷和数据卷。已暂停写入。");
     const locked = ding.mode !== "local";
@@ -196,7 +207,9 @@ export function integrations(
     const mode =
       ai.mode === "off"
         ? "仅规则"
-        : esc(ai.profiles.find((m) => m.id === ai.active)?.label || "外部模型");
+        : esc(
+            ai.profiles?.find((m) => m.id === ai.active)?.label || "外部模型",
+          );
     const generated = advice
       ? details(advice)
       : soft(
@@ -205,11 +218,15 @@ export function integrations(
         );
     const panel = card(
       "AI 运营助手",
-      section(`<div class="line"><div><h3>${esc(ai.model || "模型未配置")}</h3><small>${mode} · 仅按需调用</small></div>
+      section(`<div class="line"><div><h3>${esc(ai.model || (ai.ready ? "外部模型" : "模型未启用"))}</h3><small>${mode} · 仅按需调用</small></div>
      ${pill(ai.ready ? (ai.last?.error ? "上次请求失败" : "已启用") : "未启用", ai.ready && !ai.last?.error ? "green" : "orange")}</div>
-     <p class="link-caption">${ai.ready ? "生成建议会调用已启用的外部模型。" : "请在下方配置外部模型，目前只展示规则。"}模型输入仅含结构化统计与核查规则，排除资源名、原始日志、账单金额和密钥。</p>
-     <div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...accountKeys], scope, (k) => (k === "all" ? "全部云账号" : clouds[accountKeys.indexOf(k)].label))}</select>${ai.ready ? "" : button("预览输入", "preview", "", "link")}${button(icon("sparkles") + (loading ? "正在分析…" : ai.ready ? "预览并生成简报" : "生成巡检简报"), "brief", "", "btn primary")}</div>
-     ${loading ? '<div class="link-wait">核对本期数据，整理处置顺序…</div>' : generated}`),
+     <p class="link-caption">${ai.ready ? "生成建议会调用已启用的外部模型。" : "外部模型未启用，目前只展示规则。"}模型输入仅含结构化统计与核查规则，排除资源名、原始日志、账单金额和密钥。</p>
+     ${
+       can("advice")
+         ? `<div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...accountKeys], scope, (k) => (k === "all" ? "全部云账号" : clouds[accountKeys.indexOf(k)].label))}</select>${ai.ready ? "" : button("预览输入", "preview", "", "link")}${button(icon("sparkles") + (loading ? "正在分析…" : ai.ready ? "预览并生成简报" : "生成巡检简报"), "brief", "", "btn primary")}</div>
+     ${loading ? '<div class="link-wait">核对本期数据，整理处置顺序…</div>' : generated}`
+         : soft("当前为查看模式", "管理员和运维可生成运营简报。")
+     }`),
       icon("brain-circuit"),
     );
     const simulator = card(
@@ -217,14 +234,20 @@ export function integrations(
       section(`<div class="line"><div><h3>Stream 角色回放</h3><small>${ding.mode === "local" ? "真实发送已关闭" : live ? "已连接 · 允许单聊回复" : "通道不可用，等待重连"}</small></div>${pill(live ? "已订阅" : ding.mode === "stopped" ? "连接中断" : ding.mode === "connecting" ? "正在连接" : "仅本地回放", live ? "green" : "blue")}</div>
       <p class="link-caption">使用模拟企业、账号与金额，通过 Stream SDK 解析回调。回放不会访问通讯录、发送消息或更改真实记录。</p>
       ${robotSettings(ding)}
-      <div class="tools links-controls"><select class="input" aria-label="回放身份" id="stream-role">${options(ding.roles, role, (k) => roleLabels[k])}</select>
-      <select class="input" aria-label="消息场景" id="stream-scenario">${options(ding.scenarios, scenario, (k) => esc(k))}</select>${button(icon("play") + "本地回放", "stream")}</div>
+      ${
+        can("replay")
+          ? `<div class="tools links-controls"><select class="input" aria-label="回放身份" id="stream-role">${options(ding.roles, role, (k) => roleLabels[k])}</select>
+      <select class="input" aria-label="消息场景" id="stream-scenario">${options(ding.scenarios, scenario, (k) => esc(k))}</select>${button(icon("play") + "本地回放", "stream")}</div>`
+          : ""
+      }
       ${answer ? `<div class="test-chat"><small>模拟发送人 · ${roleLabels[answer.role]}</small><p>${esc(answer.scenario)}</p><small>机器人答复</small><div class="link-text">${esc(answer.reply)}</div><small>Stream 回执 ${answer.acks} 次 · 已发送 0 条 · 模拟跟进 ${answer.local_changes} 次</small></div>` : soft("模拟权限", "观察员查询基础状态，运维处理授权范围的风险，财务查看账单，管理员跨账号查询。群聊隐藏详情，过期或重复消息不会重复执行。")}`),
       button("权限矩阵", "matrix", "", "link"),
     );
     return (
       `<div class="op-grid links-grid">${panel}${simulator}</div>` +
-      models.view()
+      (can("credentials")
+        ? models.view()
+        : soft("模型配置", "仅管理员可以查看模型配置和更换密钥。"))
     );
   }
   drawer.addEventListener("close", () => {

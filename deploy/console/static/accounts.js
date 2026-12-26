@@ -1,8 +1,10 @@
 import { clouds } from "./data.js";
+import { call as fetch } from "./session.js";
 import { usableBill } from "./risk.js";
 
 export function cloudPanel(ui, book) {
   const {
+    can,
     icon,
     esc,
     open,
@@ -256,7 +258,7 @@ export function cloudPanel(ui, book) {
           ),
         ),
       ) +
-        `<div class="section"><small>${ready.length ? "已启用 " + ready.length + " 个账号，每小时同步一次。连接成功仅代表所选查询可用。" : "请选择「添加云服务」并填写专用只读凭据。"} “—” 表示尚无数据或不适用。</small></div>`,
+        `<div class="section"><small>${ready.length ? "已启用 " + ready.length + " 个账号，每小时同步一次。连接成功仅代表所选查询可用。" : can("credentials") ? "请选择「添加云服务」并填写专用只读凭据。" : "尚未启用账号，请联系管理员配置云服务。"} “—” 表示尚无数据或不适用。</small></div>`,
       controls,
     );
     const historical = list.some(([a]) => months(a).length)
@@ -444,7 +446,8 @@ ${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取�
 
   function config(i) {
     const a = data.accounts[i];
-    if (a.source === "none" && !a.issue) return credentials(i);
+    if (can("credentials") && a.source === "none" && !a.issue)
+      return credentials(i);
     const isFile = a.source === "file";
     const info = Object.entries(a.results)
       .map(
@@ -453,7 +456,7 @@ ${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取�
       )
       .join("");
     open(
-      clouds[i].label + " · 采集配置",
+      clouds[i].label + (can("credentials") ? " · 采集配置" : " · 连接详情"),
       fields({
         采集状态: status(a),
         身份来源: isFile ? "本机独立采集卷" : "未配置",
@@ -465,9 +468,9 @@ ${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取�
         `<div class="tools">${isFile && !a.paused ? btn("立即同步", "cloud-sync", i, "btn primary") : ""}${isFile ? btn(a.paused ? "恢复采集" : "暂停采集", a.paused ? "cloud-resume" : "cloud-pause", i) : ""}${btn("说明", "cloud-help", "", "link")}</div>
 <div class="tools">${btn("更换凭据", "cloud-credentials", i)}${btn("移除凭据", "cloud-forget", i, "link bad")}</div>
 ${a.issue ? '<p class="bad">' + esc(a.issue) + "</p>" : ""}
-${isFile ? `<form id="acc-form">${scopeFields(a, i)}<button class="btn primary">保存并启动采集</button><p role="alert" class="bad"></p></form>` : ""}${info}`,
+${!can("credentials") ? "<small>凭据、采集范围和暂停状态仅管理员可修改。</small>" : isFile ? `<form id="acc-form">${scopeFields(a, i)}<button class="btn primary">保存并启动采集</button><p role="alert" class="bad"></p></form>` : ""}${info}`,
     );
-    if (isFile) bindForm(a, i, "save", "采集范围已更新");
+    if (isFile && can("credentials")) bindForm(a, i, "save", "采集范围已更新");
   }
   async function finish(msg, close = true) {
     if (close) drawer.close();

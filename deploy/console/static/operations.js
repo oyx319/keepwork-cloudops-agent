@@ -1,4 +1,5 @@
 import { clouds } from "./data.js";
+import { call as fetch } from "./session.js";
 import { buckets, expiring, usableBill, coverageCounts } from "./risk.js";
 
 export const accountKeys = ["xiong1", "xiong2", "volc", "qiniu"];
@@ -282,13 +283,13 @@ export function workPanel(
           esc(l.event),
           esc(short(l.account)),
           esc(l.actor),
-          find(l.ref) ? op("查看", "case", l.ref) : "—",
+          find(l.ref) ? op("查看", "case", l.ref) : l.ref ? esc(l.ref) : "—",
         ]),
       );
     return card(
       "本机操作记录",
       logs.length
-        ? table("时间 操作 范围 来源 详情", logs) +
+        ? table("时间 操作 范围 操作人 对象", logs) +
             (sub
               ? ""
               : `<div class="costpager"><small>保留最近 ${rows.length} 条可见操作</small><div class="tools">${op("上一页", "history", "-1")} ${logTab + 1} / ${n} ${op("下一页", "history", "1")}</div></div>`)

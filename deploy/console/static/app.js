@@ -1,4 +1,6 @@
 import icons from "./icons.js";
+import { current, can, allowed, call as fetch, roles } from "./session.js";
+import { membersPanel } from "./members.js";
 import { cloudPanel } from "./accounts.js";
 import { costPanel } from "./cost.js";
 import { txPanel } from "./tx.js";
@@ -30,7 +32,7 @@ const money = (n) => "¥" + Number(n).toLocaleString("en-US"),
   time = (t) => new Date(t * 1000).toLocaleString("zh-CN", { hour12: false }),
   now = () => Math.floor(Date.now() / 1000);
 const sum = (arr, fn) => arr.reduce((acc, v) => acc + fn(v), 0);
-const key = "cloudops.demo.v1";
+const key = "cloudops.demo.v1." + current.name;
 const seed = () => ({
   states: events.map((e) => (e.id >= 8 ? 2 : 0)),
   budgets: clouds.map((c) => c.budget),
@@ -54,7 +56,9 @@ const matches = (c) => account < 0 || account === c,
 const active = () => events.filter((e) => demo.states[e.id] < 2);
 const pending = () => demo.requests.filter((r) => r.step < 3);
 const btn = (label, act, id = "", cls = "btn") =>
-  `<button class="${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
+  !allowed(act)
+    ? ""
+    : `<button class="${cls}" data-act="${act}" data-id="${id}">${act === "cloud-config" && !can("credentials") ? "详情" : label}</button>`;
 const link = (label, target) =>
   `<button class="link" data-go="${target}">${label} ${icon("arrow-right")}</button>`;
 const pill = (name, color) =>
@@ -643,7 +647,7 @@ function nav() {
     )
     .join("");
   $("#nav").innerHTML = Object.entries(modules)
-    .filter(([k]) => k !== "pc")
+    .filter(([k]) => k !== "pc" && (k !== "users" || can("members")))
     .map(([k, [title, ic]]) => {
       const count = realContext()
         ? k === "security"
@@ -689,6 +693,7 @@ function eventCenter() {
   );
 }
 const pages = {
+  ...(can("members") ? { users: () => usersUI.view() } : {}),
   links: () => linksUI.view(),
   overview,
   accounts: () => cloudUI.view("accounts", account),
@@ -704,6 +709,7 @@ const pages = {
   pc: pcPage,
 };
 const panelTools = {
+  can,
   icon,
   esc,
   open,
@@ -728,6 +734,7 @@ const txUI = txPanel(panelTools, costUI, workUI);
 workUI.enable(txUI.detail);
 const linksUI = integrations(panelTools, workUI);
 const learning = learningPanel(panelTools);
+const usersUI = membersPanel(panelTools);
 let demoMode = false;
 const canSwitch = () =>
   [
@@ -742,7 +749,7 @@ const canSwitch = () =>
     "logs",
   ].includes(page);
 const isCloud = () => page === "accounts" || (canSwitch() && !demoMode);
-const isLive = () => ["rsi", "pc", "links"].includes(page);
+const isLive = () => ["rsi", "pc", "links", "users"].includes(page);
 const realContext = () => isCloud() || isLive();
 const contextAccount = () => (isLive() || page === "logs" ? -1 : account);
 function content() {
@@ -779,6 +786,10 @@ ${isLive() || page === "logs" ? "" : select("account", ["全部云账号", ...cl
   if ($(".plot")) chartObserver.observe($(".plot"));
 }
 async function refresh(force = false) {
+  if (page === "users") {
+    const changed = await usersUI.load();
+    if (page === "users" && (changed || force) && !drawer.open) render();
+  }
   if (page === "links") {
     const changed = await linksUI.load();
     if (page === "links" && (changed || force) && !drawer.open) render();
@@ -853,9 +864,9 @@ function search(bell) {
         );
     };
     if (!bell)
-      Object.entries(modules).forEach(([k, [label]]) =>
-        add(label, "控制台", 'data-go="' + k + '"'),
-      );
+      Object.entries(modules)
+        .filter(([k]) => Object.hasOwn(pages, k))
+        .forEach(([k, [label]]) => add(label, "控制台", 'data-go="' + k + '"'));
     if (realContext()) {
       const { data, offline } = costUI.snapshot();
       txUI.results(contextAccount(), bell, q, add);
@@ -863,7 +874,7 @@ function search(bell) {
         clouds.forEach((c, i) =>
           add(
             c.label,
-            "只读采集配置",
+            can("credentials") ? "只读采集配置" : "连接详情",
             `data-act="cloud-config" data-id="${i}"`,
           ),
         );
@@ -916,6 +927,9 @@ function search(bell) {
 }
 
 async function act(action, id) {
+  if (!allowed(action)) return toast("当前角色没有此项权限");
+  if (action.startsWith("identity-") || action.startsWith("member-"))
+    return usersUI.action(action, id);
   const i = Number(id);
   if (action.startsWith("learn-")) {
     await learning.action(action.slice(6));
@@ -962,7 +976,7 @@ async function act(action, id) {
       break;
     case "refresh":
       await refresh(true);
-      if (isCloud() || page === "links") {
+      if (isCloud() || page === "links" || page === "users") {
         render();
         toast("已刷新本机数据");
         return;
@@ -1137,6 +1151,10 @@ document.addEventListener("keydown", (e) => {
   }
 });
 $("#shade").onclick = () => document.body.classList.remove("expanded");
+$("#profile").innerHTML =
+  `<span>${esc(current.name.slice(0, 2).toUpperCase())}</span><div>${esc(current.name)}<small>${roles[current.role]}</small></div>${icon("chevron-down")}`;
+$("#profile").title =
+  current.name + " · " + roles[current.role] + " · 账号与安全";
 $("#menu").innerHTML = icon("panel-left");
 $("#search").innerHTML =
   icon("search") + "<span>搜索模块、事件、资源</span><kbd>Ctrl K</kbd>";
@@ -1145,5 +1163,5 @@ window.onhashchange = route;
 route();
 if (!isLive() && !isCloud()) refresh();
 setInterval(() => {
-  if (!document.hidden) refresh();
+  if (!document.hidden && page !== "users") refresh();
 }, 5000);

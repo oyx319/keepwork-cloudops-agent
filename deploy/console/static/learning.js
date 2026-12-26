@@ -1,3 +1,5 @@
+import { call as fetch } from "./session.js";
+
 export function learningPanel({
   icon,
   esc,
@@ -139,7 +141,7 @@ export function learningPanel({
             "技能标识 样本数",
             Object.entries(m.checks).map(([k, v]) => row([esc(k), v])),
           ) +
-          "<p>在项目目录运行以下命令可预览差异。核对后追加 --apply，再刷新本页面。</p><pre>python deploy/sync_brain.py --root &lt;个人脑目录&gt;</pre>";
+          "<p>在项目目录运行以下命令，按提示输入管理员或运维账号及密码以预览差异。核对后追加 --apply，再刷新本页面。</p><pre>python deploy/sync_brain.py --root &lt;个人脑目录&gt;</pre>";
       }
       return open("第二大脑交接", report);
     }

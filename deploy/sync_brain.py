@@ -5,11 +5,14 @@ default. Never import rendered incidents or arbitrary server-supplied Markdown.
 """
 
 import argparse
+import getpass
 import hashlib
 import json
 import os
 import re
 import tempfile
+import warnings
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -205,18 +208,49 @@ def update(root, packet, apply=False, day=None):
     return [c[0] for c in changes]
 
 
+@contextmanager
+def console_session(client, name):
+    """Use a temporary console session. Do not accept passwords on the command line."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            secret = getpass.getpass("CloudOps password: ")
+        except (getpass.GetPassWarning, EOFError):
+            raise SystemExit(
+                "An interactive terminal with hidden password input is required."
+            ) from None
+    response = client.post("/auth/login", json={"name": name, "password": secret})
+    del secret
+    if response.status_code != 200:
+        raise SystemExit("Console sign-in failed. Check the local account and try again later.")
+    user = client.get("/auth/session").raise_for_status().json()["user"]
+    if not user:
+        raise SystemExit("No active console session.")
+    client.headers["X-CloudOps-Session"] = user["tag"]
+    try:
+        if "rsi" not in user["permissions"]:
+            raise SystemExit("Use an administrator or operations account for RSI sync.")
+        yield
+    finally:
+        client.post("/auth/logout").raise_for_status()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--user", help="CloudOps administrator or operations username")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    with httpx.Client(
-        base_url=BASE,
-        timeout=12,
-        trust_env=False,
-        follow_redirects=False,
-        headers={"X-CloudOps": "local", "Origin": BASE},
-    ) as client:
+    with (
+        httpx.Client(
+            base_url=BASE,
+            timeout=12,
+            trust_env=False,
+            follow_redirects=False,
+            headers={"X-CloudOps": "local", "Origin": BASE},
+        ) as client,
+        console_session(client, args.user or input("CloudOps username: ").strip()),
+    ):
         data = client.get("/console/learning/packet")
         if data.status_code != 200:
             raise SystemExit("Run all RSI tests in the local console first")

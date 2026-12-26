@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import time
+from contextvars import ContextVar
 
 import httpx
 from fastapi import HTTPException, Request
@@ -11,6 +12,7 @@ from fastapi import HTTPException, Request
 from cloudops.store import encode
 
 ACCOUNTS = ("xiong1", "xiong2", "volc", "qiniu")
+current_actor = ContextVar("pc_actor", default="系统")
 STATES = {
     "new": {"track": "tracking", "submit": "pending"},
     "tracking": {"untrack": "new", "submit": "pending"},
@@ -41,10 +43,10 @@ def setup(store):
         db.executescript(DDL)
 
 
-def log(db, event, account="", ref="", actor="本机管理员"):
+def log(db, event, account="", ref="", actor=None):
     db.execute(
         "INSERT INTO console_log(at,actor,event,account,ref) VALUES(?,?,?,?,?)",
-        (int(time.time()), actor, event, account, ref),
+        (int(time.time()), actor or current_actor.get(), event, account, ref),
     )
 
 
@@ -92,12 +94,22 @@ async def body(request, limit=2048):
     return value
 
 
+def collector(timeout):
+    # The private collector listens only on a Unix socket. The console mounts
+    # the directory read-only and never receives the collector's vault key.
+    return httpx.AsyncClient(
+        transport=httpx.AsyncHTTPTransport(uds="/app/bridge/collector.sock", trust_env=False),
+        base_url="http://collector",
+        timeout=timeout,
+        trust_env=False,
+        follow_redirects=False,
+    )
+
+
 async def costs():
     try:
-        async with httpx.AsyncClient(timeout=7, trust_env=False) as client:
-            res = await client.get(
-                "http://collector:8091/console/costs", headers={"X-CloudOps": "local"}
-            )
+        async with collector(7) as client:
+            res = await client.get("/console/costs", headers={"X-CloudOps": "local"})
             res.raise_for_status()
             return decorate(res.json())
     except (httpx.HTTPError, ValueError):
@@ -117,7 +129,7 @@ def lookup(data, ref):
     raise HTTPException(404, "当前采集范围内没有这个资源")
 
 
-def transition(store, account, asset, op, payload, actor="本机管理员"):
+def transition(store, account, asset, op, payload, actor=None):
     if set(payload) != {"version", "signal"} or type(payload["version"]) is not int:
         raise HTTPException(400, "请检查记录版本")
     signal = fingerprint(asset)

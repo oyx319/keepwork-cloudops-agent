@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/ui/tx.css" />
     <link rel="stylesheet" href="/ui/operations.css" />
     <link rel="stylesheet" href="/ui/models.css" />
+    <link rel="stylesheet" href="/ui/access.css" />
     <link rel="icon" href="/ui/logo.svg" />
   </head>
   <body>
@@ -38,16 +39,18 @@
           data-act="bell"
           aria-label="通知中心"
         ></button>
-        <div class="profile">
-          <span>KW</span>
-          <div>KeepWork<small>本地管理员</small></div>
-        </div>
+        <button
+          class="profile"
+          id="profile"
+          data-act="identity-profile"
+          aria-label="账号与安全"
+        ></button>
       </header>
       <div id="quick" aria-label="运营模块"></div>
       <main id="main"></main>
     </div>
     <dialog id="drawer"></dialog>
     <div role="status" id="toast"></div>
-    <script type="module" src="/ui/app.js"></script>
+    <script type="module" src="/ui/entry.js"></script>
   </body>
 </html>

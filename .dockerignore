@@ -11,6 +11,7 @@
 !deploy/console/
 !deploy/console/*.py
 !deploy/console/index.html
+!deploy/console/login.html
 !deploy/console/static/
 !deploy/console/static/**
 deploy/console/test_*.py
