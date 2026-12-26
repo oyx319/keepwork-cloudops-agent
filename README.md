@@ -11,13 +11,15 @@ docker build -t keepwork-cloudops-agent:preview .
 docker compose -f deploy/compose.pc.yaml up -d --wait
 ```
 
-打开[运营总览](http://127.0.0.1:8080/#overview)。新安装和旧版首次升级都没有默认密码。在本机终端运行以下命令，使用 20 分钟内有效的一次性激活码，为 `admin` 设置自己的密码。初始化后从[成员与权限](http://127.0.0.1:8080/#users)添加成员。每个人使用独立账号。详见[首次登录、角色与恢复](docs/console-access.md)。
+打开[运营总览](http://127.0.0.1:8080/#overview)。新安装和旧版首次升级都没有默认密码。在本机终端运行以下命令，使用 20 分钟内有效的一次性激活码，为 `admin` 设置自己的密码。初始化后前往[成员与权限](http://127.0.0.1:8080/#users)，点击“添加成员”或“分配权限”，分别勾选每个人可访问的云账号和功能模块。新成员默认未授权。详见[首次登录、分配权限与恢复](docs/console-access.md)。
 
 ```sh
 docker compose -f deploy/compose.pc.yaml exec -T cloudops python -m pc.access setup
 ```
 
 与已有后台并行体验时先设置环境变量 `CLOUDOPS_PORT=18080`，使用独立的 Compose 项目和数据卷。请阅读[本机配置与隐私边界](docs/pc-console.md)。
+
+费用、余额与预算仅对获授“成本管理”的管理员和财务开放。部分账号授权只显示对应账单与账号预算。拥有全部账号的管理员或财务才可查看公司总预算并设置统一预警线。
 
 只有管理员可以配置云服务、模型和钉钉凭据。在[云账号管理](http://127.0.0.1:8080/#accounts)选择“添加云服务”，为每个账号分别填写专用只读凭据。确认授权范围后点“验证并保存”。在账号的“管理”中可更换或移除本机凭据。请勿在源码、示例文件或 GitHub Actions 中填写云密钥。
 

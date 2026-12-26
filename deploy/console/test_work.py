@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from cloudops.store import Store
 
 from . import work
+from .test_access import as_admin
 
 CASE = {
     "id": "b" * 32,
@@ -25,6 +26,7 @@ def make_case():
 
 def test_local_followup(tmp_path, monkeypatch):
     app = FastAPI()
+    app.middleware("http")(as_admin)
     store = app.state.store = Store(tmp_path / "work.db")
     work.setup(store)
     work.attach(app)

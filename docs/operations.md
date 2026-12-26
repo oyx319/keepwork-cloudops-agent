@@ -18,7 +18,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 ## 钉钉与人员权限
 
-启用已获授权的内部应用机器人及 Stream，设置 DING_CLIENT_ID、DING_CLIENT_SECRET 和 DING_ROBOT_CODE。corp 填企业标识，users 以员工标识为键。管理员可查看全部账号。ops 管理分配的账号和变更，cost 为 true 时可查看费用事件。finance 审核费用。viewer 查询授权账号的非敏感信息。审批时运维和财务可见对应操作报价。
+启用已获授权的内部应用机器人及 Stream，设置 DING_CLIENT_ID、DING_CLIENT_SECRET 和 DING_ROBOT_CODE。corp 填企业标识，users 以员工标识为键。管理员可查看全部账号。ops 管理分配的账号和变更。finance 审核授权账号的费用。viewer 查询授权账号的非敏感信息。仅管理员和财务可查看费用事件、账单和操作报价。旧配置的 cost 标记不再授予运维费用权限。通知收件人包含运维时省略报价，管理员和财务可在自己的待办中查看。
 
 群聊只提示转到单聊，避免向群成员披露账单和风险详情。主动消息走[企业机器人单聊接口](https://s.apifox.cn/apidoc/docs-site/467052/api-140273128)。角色与身份来自受信任的企业应用和配置，聊天文字不能授予权限。
 

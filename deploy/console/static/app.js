@@ -1,5 +1,13 @@
 import icons from "./icons.js";
-import { current, can, allowed, call as fetch, roles } from "./session.js";
+import {
+  current,
+  can,
+  allowed,
+  hasPage,
+  call as fetch,
+  roles,
+} from "./session.js";
+import { accountFilter, scopedPanel } from "./scoped.js";
 import { membersPanel } from "./members.js";
 import { cloudPanel } from "./accounts.js";
 import { costPanel } from "./cost.js";
@@ -9,6 +17,7 @@ import { integrations } from "./links.js";
 import { learningPanel } from "./learning.js";
 import {
   modules,
+  accountKeys,
   clouds,
   events,
   assets,
@@ -60,7 +69,9 @@ const btn = (label, act, id = "", cls = "btn") =>
     ? ""
     : `<button class="${cls}" data-act="${act}" data-id="${id}">${act === "cloud-config" && !can("credentials") ? "详情" : label}</button>`;
 const link = (label, target) =>
-  `<button class="link" data-go="${target}">${label} ${icon("arrow-right")}</button>`;
+  hasPage(target)
+    ? `<button class="link" data-go="${target}">${label} ${icon("arrow-right")}</button>`
+    : "";
 const pill = (name, color) =>
   `<span class="pill tag-${color}"><i class="dot"></i>${name}</span>`;
 const priority = (v) =>
@@ -102,9 +113,11 @@ function open(title, body) {
 }
 function toast(text) {
   clearTimeout(timer);
-  $("#toast").textContent = text;
-  $("#toast").className = "show";
-  timer = setTimeout(() => ($("#toast").className = ""), 2700);
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "show";
+  timer = setTimeout(() => (el.className = ""), 2700);
 }
 function save(text) {
   demo.logs.unshift({ at: now(), text });
@@ -527,6 +540,11 @@ async function api(path, post = false) {
   return res.json();
 }
 function local() {
+  if (!hasPage("pc")) {
+    $("#local").parentElement.hidden = true;
+    $("#local").removeAttribute("data-go");
+    return;
+  }
   const p = pc?.probe,
     ok =
       p?.success &&
@@ -586,7 +604,9 @@ function pcPage() {
             e.state === "open"
               ? pill("异常", "orange")
               : pill("已恢复", "green"),
-            e.draft ? detailBtn("case", esc(e.id), "查看草案") : "—",
+            e.draft && hasPage("rsi")
+              ? detailBtn("case", esc(e.id), "查看草案")
+              : "—",
           ]),
         ),
       ),
@@ -641,25 +661,28 @@ function rsi() {
 }
 function nav() {
   $("#quick").innerHTML = ["health", "cost", "life", "security", "opt", "rsi"]
+    .filter(hasPage)
     .map(
       (k) =>
         `<button data-go="${k}" class="${page === k ? "active" : ""}">${icon(modules[k][1])}${modules[k][0]}</button>`,
     )
     .join("");
   $("#nav").innerHTML = Object.entries(modules)
-    .filter(([k]) => k !== "pc" && (k !== "users" || can("members")))
+    .filter(([k]) => k !== "pc" && hasPage(k))
     .map(([k, [title, ic]]) => {
-      const count = realContext()
-        ? k === "security"
-          ? txUI.urgent(contextAccount())
-          : k === "review"
-            ? workUI.pending(contextAccount())
-            : 0
-        : k === "events"
-          ? active().length
-          : k === "review"
-            ? pending().length
-            : 0;
+      const count = !current.full
+        ? 0
+        : realContext()
+          ? k === "security"
+            ? txUI.urgent(contextAccount())
+            : k === "review"
+              ? workUI.pending(contextAccount())
+              : 0
+          : k === "events"
+            ? active().length
+            : k === "review"
+              ? pending().length
+              : 0;
       return (
         (k === "health"
           ? '<div class="group">运营模块</div>'
@@ -670,14 +693,20 @@ function nav() {
       );
     })
     .join("");
+  $("#quick").hidden = !$("#quick").children.length;
+  $("#bell").hidden = !current.full && !hasPage("events");
   $("#bell").classList.toggle(
     "empty",
-    realContext()
-      ? !txUI.urgent(contextAccount())
-      : !active().length && !pending().length,
+    !current.full ||
+      (realContext()
+        ? !txUI.urgent(contextAccount())
+        : !active().length && !pending().length),
   );
-  $("#current").textContent =
-    page === "review" && !demoMode ? "运营复核" : modules[page][0];
+  $("#current").textContent = !page
+    ? "访问权限"
+    : page === "review" && !demoMode
+      ? "运营复核"
+      : modules[page][0];
 }
 function eventCenter() {
   const list = events.filter(
@@ -735,8 +764,10 @@ workUI.enable(txUI.detail);
 const linksUI = integrations(panelTools, workUI);
 const learning = learningPanel(panelTools);
 const usersUI = membersPanel(panelTools);
+const scopedUI = scopedPanel({ ...panelTools, metrics, brand }, cloudUI);
 let demoMode = false;
 const canSwitch = () =>
+  current.full &&
   [
     "overview",
     "cost",
@@ -748,12 +779,20 @@ const canSwitch = () =>
     "review",
     "logs",
   ].includes(page);
-const isCloud = () => page === "accounts" || (canSwitch() && !demoMode);
+const isCloud = () =>
+  page &&
+  (current.full
+    ? page === "accounts" || (canSwitch() && !demoMode)
+    : !isLive());
 const isLive = () => ["rsi", "pc", "links", "users"].includes(page);
 const realContext = () => isCloud() || isLive();
 const contextAccount = () => (isLive() || page === "logs" ? -1 : account);
 function content() {
   if (!isCloud()) return pages[page]();
+  if (!current.accounts.length && page !== "logs")
+    return empty("尚未分配云账号，请联系管理员。");
+  if (!current.full)
+    return page === "cost" ? costUI.view(account, "") : scopedUI.view(account);
   if (page === "accounts") return cloudUI.view(page, account);
   if (["overview", "review", "logs"].includes(page))
     return workUI.view(page, account);
@@ -776,16 +815,41 @@ function render() {
   nav();
   local();
   chartObserver.disconnect();
+  if (!page) {
+    $("#main").innerHTML = card(
+      "尚未分配功能模块",
+      section(
+        "<p>请联系管理员分配账号和模块。你仍可在个人设置中修改密码或退出登录。</p>" +
+          btn("个人设置", "identity-profile"),
+      ),
+    );
+    return;
+  }
   $("#main").innerHTML =
     `<div class="bar"><div class="tick"><h1>${$("#current").textContent}</h1><span class="eyebrow">${isCloud() ? icon("shield-check") + "云端只读" : isLive() ? icon("container") + "本机数据" : icon("flask-conical") + "演示数据"}</span></div><div class="tools">
 ${canSwitch() ? tabs(["真实数据", "演示数据"], demoMode ? 1 : 0, "mode") : page === "accounts" ? btn(icon("plus") + "添加云服务", "cloud-add", "", "btn primary") : ""}
 ${page === "overview" && isCloud() ? linksUI.shortcut(account) : ""}
 ${page === "events" && demoMode ? select("level", ["全部等级", "高危", "中危", "低危"], level, "filter") : ""}
-${isLive() || page === "logs" ? "" : select("account", ["全部云账号", ...clouds.map((c) => c.label)], account, "cloud")}
+${isLive() || (page === "logs" && current.full) || !current.accounts.length ? "" : accountFilter(icon, account)}
 <button class="btn square" data-act="refresh" title="刷新" aria-label="刷新">${icon("refresh-cw")}</button></div></div><div class="stack">${content()}</div>`;
   if ($(".plot")) chartObserver.observe($(".plot"));
 }
 async function refresh(force = false) {
+  if (!page) return;
+  const requested = page;
+  if (!current.full && isCloud()) {
+    if (!current.accounts.length && page !== "logs") return;
+    const changed =
+      page === "cost" ? await costUI.fresh(force) : await scopedUI.load();
+    if (
+      requested === page &&
+      (changed || force) &&
+      !drawer.open &&
+      document.activeElement?.id !== "scope-query"
+    )
+      render();
+    return;
+  }
   if (page === "users") {
     const changed = await usersUI.load();
     if (page === "users" && (changed || force) && !drawer.open) render();
@@ -794,7 +858,7 @@ async function refresh(force = false) {
     const changed = await linksUI.load();
     if (page === "links" && (changed || force) && !drawer.open) render();
   }
-  if (realContext()) {
+  if (current.full && realContext()) {
     const changed = (
       await Promise.all([
         costUI.fresh(force),
@@ -807,7 +871,7 @@ async function refresh(force = false) {
     if (isCloud() && changed && !drawer.open) render();
   }
   try {
-    pc = await api("/local-status");
+    if (hasPage("pc")) pc = await api("/local-status");
   } catch {
     pc = null;
   }
@@ -817,8 +881,7 @@ async function refresh(force = false) {
     (force ||
       (await learning.load()) ||
       !knowledge ||
-      !pc ||
-      knowledge.drafts.length !== Math.min(50, pc.drafts))
+      (pc && knowledge.drafts.length !== Math.min(50, pc.drafts)))
   )
     try {
       knowledgeChanged = true;
@@ -835,7 +898,17 @@ function route() {
   drawer.close();
   document.body.classList.remove("expanded");
   const hash = location.hash.slice(1);
-  page = Object.hasOwn(pages, hash) ? hash : "overview";
+  page =
+    Object.hasOwn(pages, hash) && hasPage(hash)
+      ? hash
+      : current.modules.find((k) => Object.hasOwn(pages, k)) || "";
+  if (hash !== page)
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + (page ? "#" + page : ""),
+    );
+  scopedUI.reset(page);
   if (!canSwitch()) demoMode = false;
   tab = 0;
   level = -1;
@@ -844,10 +917,12 @@ function route() {
   if (isLive() || isCloud()) refresh();
 }
 function go(k) {
+  if (!hasPage(k)) return toast("没有该模块的访问权限");
   if (k === page) route();
   else location.hash = k;
 }
 function search(bell) {
+  if (bell && !current.full) return go("events");
   open(
     bell ? (realContext() ? "多云 · 高风险提醒" : "通知中心 · 演示") : "搜索",
     (bell
@@ -865,8 +940,14 @@ function search(bell) {
     };
     if (!bell)
       Object.entries(modules)
-        .filter(([k]) => Object.hasOwn(pages, k))
+        .filter(([k]) => Object.hasOwn(pages, k) && hasPage(k))
         .forEach(([k, [label]]) => add(label, "控制台", 'data-go="' + k + '"'));
+    if (!current.full) {
+      scopedUI.search(add);
+      $("#results").innerHTML =
+        list.slice(0, 100).join("") || empty("暂无匹配记录");
+      return;
+    }
     if (realContext()) {
       const { data, offline } = costUI.snapshot();
       txUI.results(contextAccount(), bell, q, add);
@@ -930,6 +1011,7 @@ async function act(action, id) {
   if (!allowed(action)) return toast("当前角色没有此项权限");
   if (action.startsWith("identity-") || action.startsWith("member-"))
     return usersUI.action(action, id);
+  if (action.startsWith("scope-")) return scopedUI.action(action.slice(6), id);
   const i = Number(id);
   if (action.startsWith("learn-")) {
     await learning.action(action.slice(6));
@@ -949,6 +1031,7 @@ async function act(action, id) {
   if (action.startsWith("cloud-")) return cloudUI.action(action.slice(6), id);
   switch (action) {
     case "mode":
+      if (!current.full) return;
       demoMode = !!i;
       tab = 0;
       render();
@@ -976,6 +1059,10 @@ async function act(action, id) {
       break;
     case "refresh":
       await refresh(true);
+      if (!current.full) {
+        render();
+        return toast("已刷新当前模块");
+      }
       if (isCloud() || page === "links" || page === "users") {
         render();
         toast("已刷新本机数据");
@@ -1115,6 +1202,7 @@ document.addEventListener("click", async (e) => {
   if (!el) return;
   const { go: target, act: action, item, id } = el.dataset;
   if (target) {
+    if (!hasPage(target)) return;
     if (el.dataset.range) txUI.focus(target, el.dataset.range);
     if (el.dataset.month) await costUI.action("month", el.dataset.month);
     if (el.dataset.scope !== undefined) account = Number(el.dataset.scope);
@@ -1134,7 +1222,10 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   if (!["account", "level"].includes(e.target.id)) return;
   if (e.target.id === "account") {
-    account = +e.target.value;
+    account = current.accounts.includes(accountKeys[+e.target.value])
+      ? +e.target.value
+      : -1;
+    scopedUI.filters();
     tab = 0;
   } else level = +e.target.value;
   render();
@@ -1162,6 +1253,16 @@ $("#bell").innerHTML = icon("bell");
 window.onhashchange = route;
 route();
 if (!isLive() && !isCloud()) refresh();
+let lastSnapshot = 0;
 setInterval(() => {
-  if (!document.hidden && page !== "users") refresh();
+  if (document.hidden || page === "users") return;
+  if (
+    !current.full &&
+    isCloud() &&
+    !["cost", "accounts", "logs", "review"].includes(page)
+  ) {
+    if (Date.now() - lastSnapshot < 30000) return;
+    lastSnapshot = Date.now();
+  }
+  refresh();
 }, 5000);

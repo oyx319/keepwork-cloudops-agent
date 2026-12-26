@@ -8,17 +8,18 @@ export const roles = {
   viewer: "观察员",
 };
 export const can = (ability) => !!current?.permissions?.includes(ability);
+export const hasPage = (key) => !!current?.modules.includes(key);
 
 const rules = [
-  [
-    /^(cloud-(add|credentials|forget|save|reload|pause|resume)|links-(model|robot)-.*)$/,
-    "credentials",
-  ],
+  [/^cloud-(add|credentials|forget|save|reload|pause|resume)$/, "credentials"],
+  [/^links-(model|robot)-/, "integrations"],
   [/^cloud-(sync|all)$/, "sync"],
   [/^cost-budget$/, "budget"],
   [/^cost-sync$/, "billing_sync"],
   [/^work-(track|untrack|submit)$/, "track"],
   [/^work-(review|confirm|return)$/, "review"],
+  [/^scope-(track|untrack|submit)$/, "track"],
+  [/^scope-(review|return)$/, "review"],
   [/^links-(overview|brief|preview|resource|submit)$/, "advice"],
   [/^links-(stream|matrix)$/, "replay"],
   [/^drill$/, "drill"],

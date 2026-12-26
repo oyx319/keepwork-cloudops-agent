@@ -12,12 +12,16 @@ from cloudops.store import audit, encode, one
 from cloudops.workflows.approval import Approvals
 
 
-def action_text(a):
+def action_text(a, *, financial=False):
     plan = json.loads(a["plan"])
+    quote = (
+        f"一次 ¥{plan['once_fen'] / 100:.2f} 月增 ¥{plan['monthly_fen'] / 100:.2f} "
+        if financial
+        else ""
+    )
     return (
         f"{a['account']} / {plan['env']} · {a['id']} · {a['state']}\n"
-        f"{plan['route']} {encode(plan['target'])}\n一次 ¥{plan['once_fen'] / 100:.2f} "
-        f"月增 ¥{plan['monthly_fen'] / 100:.2f} 事件 {a['incident']}"
+        f"{plan['route']} {encode(plan['target'])}\n{quote}事件 {a['incident']}"
     )
 
 
@@ -84,7 +88,14 @@ def command(store, cfg, actor, text):
                     require(cfg, actor, a["account"], "ops", "finance")
                 except PermissionError:
                     continue
-                rows.append(action_text(a))
+                rows.append(
+                    action_text(
+                        a,
+                        financial=can_read(
+                            cfg, actor, {"account": a["account"], "category": "cost"}
+                        ),
+                    )
+                )
             return "\n".join(rows)[:3500] or "无待办"
         if op == "改进":
             require(cfg, actor, "*")
@@ -200,7 +211,11 @@ def message(db, cfg, n):
         ]
         if n["kind"] == "expired":
             ids = [u for u in ids if cfg["users"][u]["role"] == "admin"]
-        return ids, action_text(a)
+        # One message may have mixed recipients. A private to-do query shows the authorized quote.
+        financial = all(
+            can_read(cfg, uid, {"account": a["account"], "category": "cost"}) for uid in ids
+        )
+        return ids, action_text(a, financial=financial)
     i = one(db, "incidents", n["ref"])
     if i["state"] != n["kind"]:
         return [], None

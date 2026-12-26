@@ -1,11 +1,23 @@
 import { current, can, roles, mutate, signOut } from "./session.js";
+import { accountKeys, clouds, modules } from "./data.js";
 
 const descriptions = {
-  admin: "成员与权限、云账号和凭据管理，以及全部运营操作",
-  ops: "同步云账号和账单、跟进风险、运行 AI 简报与 RSI 验证",
+  admin: "在授权范围内管理凭据、费用、预算及运营事项",
+  ops: "同步云账号、跟进风险、生成 AI 简报与验证 RSI，不可查看费用和预算",
   finance: "同步账单、调整预算、复核和退回运营事项",
-  viewer: "查看各账号的运营数据、账单、风险和操作记录",
+  viewer: "仅查看已授权的运营数据，不可查看费用和预算",
 };
+const cloudName = (k) => clouds[accountKeys.indexOf(k)].label;
+const pageName = (k) => (k === "review" ? "运营复核" : modules[k][0]);
+const assignment = (form) => ({
+  role: form.get("role"),
+  accounts: form.getAll("accounts"),
+  modules: form.getAll("modules"),
+});
+const summary = (u) => ({
+  云账号: u.accounts.map(cloudName).join("、") || "未分配",
+  功能模块: u.modules.map(pageName).join("、") || "未分配",
+});
 export function membersPanel({
   esc,
   btn,
@@ -68,20 +80,30 @@ export function membersPanel({
       return row([
         identity(u.name),
         rolePill(u.role),
+        u.accounts.length === accountKeys.length
+          ? "全部账号"
+          : u.accounts.map(cloudName).join("<br>") || "<small>未分配</small>",
+        u.modules.length
+          ? `<span title="${u.modules.map(pageName).join("、")}">${u.modules.length} 个模块</span>${u.modules.includes("cost") && u.accounts.length ? "<small>含费用与预算</small>" : ""}`
+          : "<small>未分配</small>",
         state,
         u.sessions,
         u.last_login ? time(u.last_login) : "尚未登录",
         u.name === current.name
           ? btn("个人设置", "identity-profile", "", "link")
-          : button("管理", "manage", u.name),
+          : button("分配权限", "scope", u.name) +
+            button("管理", "manage", u.name),
       ]);
     });
     return (
       card(
         "成员列表",
-        table("用户名 角色 状态 有效会话 上次登录 操作", members) +
+        table(
+          "用户名 角色 云账号 功能模块 状态 有效会话 上次登录 操作",
+          members,
+        ) +
           section(
-            "<small>成员仅用于本机后台。停用账号或更改角色后，原有会话和待用激活码立即失效。钉钉权限单独管理。</small>",
+            "<small>变更角色或授权范围会立即结束该成员的所有会话，并撤销待用激活码。钉钉单聊身份单独管理。</small>",
           ),
         button(icon("plus") + "添加成员", "new", "", "btn primary"),
       ) +
@@ -91,7 +113,7 @@ export function membersPanel({
           .map((k) => `<div>${rolePill(k)}<p>${descriptions[k]}</p></div>`)
           .join("")}</div>` +
           section(
-            "<small>所有角色均可查看运营数据。仅管理员可添加、更换或移除云服务、AI 大模型和钉钉机器人凭据。</small>",
+            "<small>角色限定可执行的操作，账号和模块进一步限定访问范围。仅管理员与财务可获授权查看费用和预算。仅管理员可管理凭据。</small>",
           ),
       )
     );
@@ -107,6 +129,72 @@ export function membersPanel({
       .join(
         "",
       )}</select></label><small id="member-desc">${descriptions[k]}</small>`;
+  function permissions(u = { role: "viewer", accounts: [], modules: [] }) {
+    const group = (key, title, label) => `<fieldset class="grant-set">
+      <legend>${title} <span id="${key}-count"></span></legend>
+      <div class="grant-actions"><button type="button" class="link" data-select="${key}">全选</button><button type="button" class="link" data-clear="${key}">清空</button></div>
+      <div class="grant-list">${data.choices.admin[key].map((k) => `<label><input type="checkbox" name="${key}" value="${k}" ${u[key].includes(k) ? "checked" : ""}><span>${label(k)}</span></label>`).join("")}</div>
+    </fieldset>`;
+    return (
+      choose(u.role) +
+      group("accounts", "云账号", cloudName) +
+      group("modules", "功能模块", pageName) +
+      '<p class="grant-note" aria-live="polite"></p>'
+    );
+  }
+  function wireGrants(form, select) {
+    const list = (k) => [...form.querySelectorAll('input[name="' + k + '"]')];
+    const accounts = list("accounts"),
+      pages = list("modules");
+    function refresh() {
+      form.querySelector("#member-desc").textContent =
+        descriptions[select.value];
+      const available = data.choices[select.value].modules;
+      const all = accounts.every((el) => el.checked);
+      for (const el of pages) {
+        el.disabled =
+          !available.includes(el.value) ||
+          (el.value === "users" &&
+            (!all || !pages.every((x) => x.value === "users" || x.checked)));
+        if (el.disabled) el.checked = false;
+      }
+      for (const group of ["accounts", "modules"]) {
+        const checks = list(group);
+        form.querySelector("#" + group + "-count").textContent =
+          checks.filter((x) => x.checked).length + " / " + checks.length;
+      }
+      const hints = [];
+      if (!pages.some((x) => x.checked))
+        hints.push("尚未分配模块，登录后仅可使用个人设置。");
+      if (!accounts.some((x) => x.checked))
+        hints.push("未分配账号，无法查看云端数据。");
+      if (available.includes("cost"))
+        hints.push(
+          !pages.some((x) => x.checked && x.value === "cost")
+            ? "勾选成本管理后才可查看费用和预算。"
+            : all
+              ? "可管理公司总预算和各账号预算。"
+              : "仅可管理所选账号的预算，公司总预算不可见。",
+        );
+      if (select.value === "admin")
+        hints.push(
+          "共享模型与机器人凭据需全部账号和 AI 与钉钉模块。成员管理需全部账号及其他模块，并单独勾选。",
+        );
+      form.querySelector(".grant-note").textContent = hints.join(" ");
+    }
+    form.addEventListener("change", refresh);
+    form.querySelectorAll("[data-select],[data-clear]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          for (const el of list(b.dataset.select || b.dataset.clear)) {
+            if (!b.dataset.select || (!el.disabled && el.value !== "users"))
+              el.checked = !!b.dataset.select;
+          }
+          refresh();
+        }),
+    );
+    refresh();
+  }
   function bind(title, content, submitLabel, task, danger = false) {
     open(
       title,
@@ -115,11 +203,7 @@ export function membersPanel({
     );
     const form = drawer.querySelector("#access-form");
     const select = form.elements.namedItem("role");
-    if (select)
-      select.onchange = () => {
-        form.querySelector("#member-desc").textContent =
-          descriptions[select.value];
-      };
+    if (select) wireGrants(form, select);
     form.onsubmit = async (e) => {
       e.preventDefault();
       const submit = form.querySelector(
@@ -169,7 +253,8 @@ export function membersPanel({
       identity(current.name) +
         fields({
           当前角色: rolePill(current.role),
-          操作范围: esc(descriptions[current.role]),
+          角色说明: esc(descriptions[current.role]),
+          ...summary(current),
         }) +
         "<small>连续 30 分钟无操作或登录满 8 小时后，需要重新登录。</small>" +
         `<div class="stack member-links">${can("members") ? '<button class="btn" data-go="users">成员与权限</button>' : ""}
@@ -202,11 +287,12 @@ export function membersPanel({
       identity(u.name) +
         fields({
           角色: rolePill(u.role),
+          ...summary(u),
           有效会话: u.sessions,
           账号状态: !u.enabled ? "已停用" : u.enrolled ? "已激活" : "待激活",
           添加时间: time(u.created),
         }) +
-        `<div class="stack member-links">${button("更改角色", "role", u.name, "btn")}
+        `<div class="stack member-links">${button("分配权限", "scope", u.name, "btn")}
     ${u.enabled ? button(u.enrolled ? "重置密码" : "重新签发激活码", "reset", u.name, "btn") : ""}
     ${u.sessions ? button("结束所有会话", "revoke", u.name, "btn") : ""}
     ${button(u.enabled ? "停用账号" : "启用账号", u.enabled ? "disable" : "enable", u.name, u.enabled ? "btn danger" : "btn")}</div>`,
@@ -222,13 +308,13 @@ export function membersPanel({
       return bind(
         "添加成员",
         `<label class="access-field">用户名<input name="username" class="input" maxlength="32" minlength="3" autocomplete="off" required placeholder="英文字母开头，3 至 32 位"></label>` +
-          choose("viewer") +
-          "<small>添加后生成一次性激活码，默认授予观察员权限。</small>",
+          permissions() +
+          "<small>请勾选允许访问的账号和模块。添加后将生成一次性激活码。</small>",
         "生成激活码",
         (f) =>
           save("create", {
             name: f.get("username").trim(),
-            role: f.get("role"),
+            ...assignment(f),
           }),
       );
     const u = data?.users.find((x) => x.name === id);
@@ -241,8 +327,8 @@ export function membersPanel({
         u.enrolled ? "成员可使用原密码登录。" : "启用后请重新签发激活码。",
       ],
       revoke: ["结束所有会话", "成员需要重新登录。密码保持不变。"],
-      role: [
-        "更改角色",
+      scope: [
+        "分配权限",
         "所有会话和旧的激活码将失效。待激活成员需要重新签发激活码。",
       ],
       reset: [
@@ -253,14 +339,14 @@ export function membersPanel({
     bind(
       label,
       identity(u.name) +
-        (op === "role" ? choose(u.role) : "") +
+        (op === "scope" ? permissions(u) : "") +
         `<p>${hint}</p>`,
-      "确认" + label,
+      op === "scope" ? "保存权限" : "确认" + label,
       (f) =>
         save(op, {
           name: u.name,
           revision: u.revision,
-          ...(op === "role" ? { role: f.get("role") } : {}),
+          ...(op === "scope" ? assignment(f) : {}),
         }),
       op === "disable",
     );

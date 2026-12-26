@@ -1,3 +1,4 @@
+export const accountKeys = ["xiong1", "xiong2", "volc", "qiniu"];
 export const clouds = [
   {
     label: "腾讯云 · 雄一",

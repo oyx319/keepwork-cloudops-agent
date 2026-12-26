@@ -1,7 +1,6 @@
-import { clouds } from "./data.js";
-import { call as fetch } from "./session.js";
+import { accountKeys as keys, clouds } from "./data.js";
+import { current as user, call as fetch, can } from "./session.js";
 import { usableBill } from "./risk.js";
-const keys = ["xiong1", "xiong2", "volc", "qiniu"];
 const names = Object.fromEntries(keys.map((k, i) => [k, clouds[i].label]));
 names.company = "公司总预算";
 const color = (k) => clouds[keys.indexOf(k)].color;
@@ -67,7 +66,11 @@ export function costPanel({
     progress = {},
     renderedRows = [],
     requestId = 0;
-  const scope = () => (filter === -1 ? keys : [keys[filter]]);
+  const visible = user.accounts;
+  const full = visible.length === keys.length;
+  const budgetKeys = full ? ["company", ...visible] : visible;
+  const scope = () =>
+    filter === -1 ? visible : visible.filter((k) => k === keys[filter]);
   const part = (k, m) => data.accounts[k].history[m];
   const has = (k, m) => usableBill(data.accounts[k], m);
   const current = () => data.months.at(-1);
@@ -91,6 +94,7 @@ export function costPanel({
   const goodPeriod = (m, acc) => !!m && acc.every((k) => has(k, m));
   const monthTitle = (m) => (m === current() ? m + " 本月" : m);
   const fresh = async (force = false) => {
+    if (!can("billing")) return false;
     const tick = ++requestId;
     try {
       if (data && !force && !offline) {
@@ -188,7 +192,7 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
     const bh = data.budgets.plans,
       live = inspectPeriod ? period : current(),
       plan = bh[live] || bh.default;
-    const rows = ["company", ...keys]
+    const rows = budgetKeys
       .map((k) => {
         const spent = monthTotal(live, k === "company" ? keys : [k]);
         const limit = plan?.limits[k],
@@ -216,10 +220,10 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
         return `<div class="budgetrow"><div class="line"><span>${k === "company" ? "" : dot(k)}${label}${!spent.complete ? "（不全）" : ""}</span><small>${money(spent.amount)} / ${limit == null ? "未设置" : money(limit)}</small></div><div class="line"><div class="barline"><div style="width:${styleWidth(p || 0)}%;background:${color}"></div></div><b style="color:${p == null ? "#8996a9" : color}">${p == null ? "—" : p.toFixed(1) + "%" + alert}</b></div></div>`;
       })
       .join("");
-    const complete = monthTotal(live, keys).complete;
+    const complete = monthTotal(live, visible).complete;
     return card(
       "预算使用",
-      `<div class="budgetlist">${rows}</div><div class="cfoot">${complete ? "公司与账号独立核算" : "本期数据不全，仅计入可用账单"} · ${plan ? "预警线 " + plan.warning + "%" : "尚未配置月预算"}</div>`,
+      `<div class="budgetlist">${rows}</div><div class="cfoot">${complete ? (full ? "公司与账号独立核算" : "仅统计已授权账号") : "本期数据不全，仅计入可用账单"} · ${plan ? "预警线 " + plan.warning + "%" : "尚未配置月预算"}</div>`,
       period === current()
         ? "<small>本月</small>"
         : `<div class="tabs">${smallBtn("本月", "budget-view", "live", !inspectPeriod ? "active" : "")}${smallBtn(period, "budget-view", "selected", inspectPeriod ? "active" : "")}</div>`,
@@ -230,7 +234,7 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
       def = target === "default",
       plan = plans[target] || plans.default,
       rev = data.budgets.rev;
-    const all = ["company", ...keys];
+    const all = budgetKeys;
     const inputs = all
       .map((k, i) => {
         const n = plan?.limits[k];
@@ -255,8 +259,8 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
         ],
         target,
       )}</div>` +
-        `<p class="note">${def ? "每月默认值用于没有单独设置的账期。" : plans[target] ? "本账期使用独立预算。清空所有金额后保存可恢复每月默认。" : "当前沿用每月默认值。保存后将单独设置这个账期。"} 公司总额和各账号限额独立计算，单位为元。</p>
-<form id="limits">${inputs}<label class="field">预警线（%）<input class="input" name="warning" type="number" value="${plan?.warning || 80}" min="1" max="100" step="1" required></label>
+        `<p class="note">${def ? "每月默认值用于没有单独设置的账期。" : plans[target] ? "本账期使用独立预算。" : "当前沿用每月默认值。保存后将单独设置这个账期。"} ${full ? "公司总额和各账号限额独立计算，单位为元。" : "仅修改以下账号，金额单位为元。统一预警线只读。"}</p>
+<form id="limits">${inputs}${full ? `<label class="field">预警线（%）<input class="input" name="warning" type="number" value="${plan?.warning || 80}" min="1" max="100" step="1" required></label>` : `<p>预警线 · ${plan?.warning || 80}%</p>`}
 <div id="limit-readout" class="soft"></div><p class="note">留空表示该项不设限额。只在本机显示预警，不会修改云端预算或触发扣款。</p><p id="limit-err" class="bad"></p><button class="btn primary">保存预算</button></form>`,
     );
     const form = $("#limits");
@@ -271,7 +275,7 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
       );
     function readout() {
       const l = limits(),
-        allocated = sum(keys.map((k) => l[k] || 0));
+        allocated = sum(visible.map((k) => l[k] || 0));
       const delta = l.company - allocated;
       $("#limit-readout").innerHTML =
         `<div class="line">账号限额合计 <b>${money(allocated)}</b></div>` +
@@ -291,7 +295,7 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
           rev,
           month: target,
           limits: limits(),
-          warning: form.elements.warning.valueAsNumber,
+          ...(full ? { warning: form.elements.warning.valueAsNumber } : {}),
         });
         if (!res.ok) {
           $("#limit-err").textContent =
@@ -626,7 +630,15 @@ ${metric("coins", "#df8c2d", "本月已出费用", money(live.amount), `覆盖 $
         }),
       ]),
     );
-    return `<details class="card costnotes"><summary>月账单核对与统计口径</summary>${table("云账号 " + data.months.join(" "), body)}${section("<p>腾讯云采用折后总额，火山引擎采用应付金额，七牛云采用月结算单金额。均以北京时间划分账期。本月数据可能延迟，未出账不计为零。实例或资源费用按计费 ID 汇总，七牛云没有分账明细时展示计费项。汇总与明细的舍入或其他差异以独立行列出，避免重复统计。</p>")}</details>`;
+    const basis = [
+      scope().some((k) => k.startsWith("xiong")) && "腾讯云采用折后总额。",
+      scope().includes("volc") && "火山引擎采用应付金额。",
+      scope().includes("qiniu") &&
+        "七牛云采用月结算单金额，没有分账明细时展示计费项。",
+    ]
+      .filter(Boolean)
+      .join("");
+    return `<details class="card costnotes"><summary>月账单核对与统计口径</summary>${table("云账号 " + data.months.join(" "), body)}${section("<p>" + basis + "账期按北京时间划分。本月数据可能延迟，未出账不计为零。实例或资源费用按计费 ID 汇总。汇总与明细的舍入或其他差异以独立行列出，避免重复统计。</p>")}</details>`;
   }
   function view(idx, regional = "") {
     if (filter !== idx) {

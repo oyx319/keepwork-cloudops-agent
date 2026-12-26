@@ -153,6 +153,23 @@ def test_chat_isolation_duplicate_delivery(db, cfg, sample):
     assert "example-viewer" not in sender.call_args.args[0]
 
 
+def test_action_quotes_follow_cost_role_in_inbox_and_mixed_notifications(db, cfg, sample):
+    cfg["users"]["example-ops"]["cost"] = True
+    cfg["allow"]["app.js"].update(once_fen=12345, monthly_fen=45678)
+    aid = Approvals(db, cfg).propose("example-ops", sample()[0])
+    ops = command(db, cfg, "example-ops", "待办")
+    assert aid in ops and "¥" not in ops and "123.45" not in ops
+    for who in ("example-finance", "example-admin"):
+        text = command(db, cfg, who, "待办")
+        assert "¥123.45" in text and "¥456.78" in text
+    sender = Mock()
+    deliver(db, cfg, sender)
+    ops_messages = [
+        text for (ids, text), _ in sender.call_args_list if "example-ops" in ids and aid in text
+    ]
+    assert ops_messages and all("¥" not in text for text in ops_messages)
+
+
 def test_delivery_failure(db, cfg, sample):
     sample()
     deliver(db, cfg, Mock(side_effect=TimeoutError))

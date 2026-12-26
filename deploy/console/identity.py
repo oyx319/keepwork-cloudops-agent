@@ -9,23 +9,22 @@ from cryptography.exceptions import InvalidKey
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from fastapi import HTTPException
 
-from . import work
+from cloudops.store import encode
+
+from . import scope, work
+from .scope import ROLES
 
 IDLE = 30 * 60
 LIFETIME = 8 * 3600
 SETUP_TTL = 20 * 60
 INVITE_TTL = 24 * 3600
 WINDOW = 300
-ROLES = {
-    "viewer": {"read"},
-    "finance": {"read", "budget", "billing_sync", "review"},
-    "ops": {"read", "sync", "billing_sync", "track", "advice", "rsi", "drill", "replay"},
-}
-ROLES["admin"] = set.union(*ROLES.values()) | {"credentials", "members"}
 DDL = """
 CREATE TABLE IF NOT EXISTS pc_users (
     name TEXT PRIMARY KEY,
     role TEXT NOT NULL CHECK (role IN ('admin','ops','finance','viewer')),
+    accounts_json TEXT NOT NULL DEFAULT '[]',
+    modules_json TEXT NOT NULL DEFAULT '[]',
     enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
     revision INTEGER NOT NULL DEFAULT 1,
     created INTEGER NOT NULL,
@@ -49,7 +48,20 @@ CREATE TABLE IF NOT EXISTS pc_failures (subject TEXT NOT NULL, at INTEGER NOT NU
 
 def setup(store):
     with store.tx() as db:
-        db.executescript(DDL)
+        db.executescript("BEGIN IMMEDIATE;\n" + DDL)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(pc_users)")}
+        missing = {"accounts_json", "modules_json"} - columns
+        for column in sorted(missing):
+            db.execute(f"ALTER TABLE pc_users ADD COLUMN {column} TEXT NOT NULL DEFAULT '[]'")
+        if missing:
+            for role in ROLES:
+                initial = scope.defaults(role)
+                for column in missing:
+                    db.execute(
+                        f"UPDATE pc_users SET {column}=? WHERE role=?",
+                        (encode(initial[column.removesuffix("_json")]), role),
+                    )
+            db.execute("DELETE FROM pc_sessions")
 
 
 def digest(value):
@@ -116,9 +128,11 @@ def issue_local(store, recovery=None):
             if db.execute("SELECT 1 FROM pc_users WHERE last_login>0").fetchone():
                 raise HTTPException(409, "已完成初始化，无法再次创建首位管理员")
             name = "admin"
+            initial = scope.defaults("admin")
             db.execute(
-                "INSERT OR IGNORE INTO pc_users(name,role,enabled,created) VALUES(?,'admin',1,?)",
-                (name, now),
+                """INSERT OR IGNORE INTO pc_users(name,role,enabled,created,accounts_json,modules_json)
+                   VALUES(?,'admin',1,?,?,?)""",
+                (name, now, encode(initial["accounts"]), encode(initial["modules"])),
             )
             event = "签发初始管理员激活码"
         work.log(db, event, ref=name, actor="本机 Docker")
@@ -196,7 +210,7 @@ def session(store, host, token):
     now = int(time.time())
     with store.tx() as db:
         row = db.execute(
-            """SELECT s.name,role,tag,issued,seen FROM pc_sessions s JOIN pc_users u ON u.name=s.name
+            """SELECT s.name,role,accounts_json,modules_json,tag,issued,seen FROM pc_sessions s JOIN pc_users u ON u.name=s.name
             WHERE s.digest=? AND s.host=? AND u.enabled=1 AND u.password IS NOT NULL
             AND s.issued>? AND s.seen>?""",
             (digest(token), host, now - LIFETIME, now - IDLE),
@@ -206,7 +220,7 @@ def session(store, host, token):
             "name": row["name"],
             "role": row["role"],
             "tag": row["tag"],
-            "permissions": sorted(ROLES[row["role"]]),
+            **scope.principal(row),
             "expires": min(row["issued"] + LIFETIME, row["seen"] + IDLE),
         }
     return None
@@ -248,23 +262,38 @@ def members(store):
     now = int(time.time())
     with store.tx() as db:
         rows = db.execute(
-            """SELECT u.name,role,enabled,revision,created,last_login,expires,password IS NOT NULL AS enrolled,
+            """SELECT u.name,role,accounts_json,modules_json,enabled,revision,created,last_login,expires,password IS NOT NULL AS enrolled,
             (SELECT COUNT(*) FROM pc_sessions s WHERE s.name=u.name AND s.seen>? AND s.issued>?) AS sessions
             FROM pc_users u ORDER BY created,name""",
             (now - IDLE, now - LIFETIME),
         )
-        return {"users": [dict(r) for r in rows], "roles": {k: sorted(v) for k, v in ROLES.items()}}
+        users = [
+            {**{k: r[k] for k in r.keys() if not k.endswith("_json")}, **scope.stored(r)}
+            for r in rows
+        ]
+        return {
+            "users": users,
+            "roles": {k: sorted(v) for k, v in ROLES.items()},
+            "choices": {role: scope.defaults(role) for role in ROLES},
+        }
+
+
+def describe(assignment):
+    return f"账号 {','.join(assignment['accounts']) or '无'} · 模块 {','.join(assignment['modules']) or '无'}"
 
 
 def manage(store, actor, op, data):
     expected = {
-        "create": {"name", "role"},
+        "create": {"name", "role", "accounts", "modules"},
+        "scope": {"name", "revision", "role", "accounts", "modules"},
         "role": {"name", "revision", "role"},
         "enable": {"name", "revision"},
         "disable": {"name", "revision"},
         "reset": {"name", "revision"},
         "revoke": {"name", "revision"},
     }
+    if op == "create" and set(data) == {"name", "role"}:
+        data = {**data, "accounts": [], "modules": []}
     if set(data) != expected.get(op):
         raise HTTPException(400, "参数无效")
     name = username(data["name"])
@@ -275,19 +304,24 @@ def manage(store, actor, op, data):
         raise HTTPException(400, "请选择有效角色")
     now = int(time.time())
     with store.tx() as db:
-        if not db.execute(
-            "SELECT 1 FROM pc_users WHERE name=? AND role='admin' AND enabled=1 AND password IS NOT NULL",
+        manager = db.execute(
+            "SELECT * FROM pc_users WHERE name=? AND role='admin' AND enabled=1 AND password IS NOT NULL",
             (actor,),
-        ).fetchone():
+        ).fetchone()
+        if not manager or "members" not in scope.principal(manager)["permissions"]:
             raise HTTPException(403)
+        if op in {"create", "scope"}:
+            assignment = scope.grants(role, data["accounts"], data["modules"])
         row = db.execute("SELECT * FROM pc_users WHERE name=?", (name,)).fetchone()
         if op == "create":
             if row:
                 raise HTTPException(409, "用户名已存在")
             db.execute(
-                "INSERT INTO pc_users(name,role,enabled,created) VALUES(?,?,1,?)", (name, role, now)
+                """INSERT INTO pc_users(name,role,enabled,created,accounts_json,modules_json)
+                VALUES(?,?,1,?,?,?)""",
+                (name, role, now, encode(assignment["accounts"]), encode(assignment["modules"])),
             )
-            work.log(db, "添加成员 · " + role, ref=name, actor=actor)
+            work.log(db, "添加成员 · " + role + " · " + describe(assignment), ref=name, actor=actor)
             return _ticket(db, name, now, INVITE_TTL)
         if not row or type(data["revision"]) is not int or data["revision"] != row["revision"]:
             raise HTTPException(409, "成员信息已变更，请刷新重试")
@@ -296,12 +330,21 @@ def manage(store, actor, op, data):
                 raise HTTPException(409, "请先启用账号")
             work.log(db, "重新签发激活码，旧密码及会话已撤销", ref=name, actor=actor)
             return _ticket(db, name, now, INVITE_TTL)
-        if op == "role":
-            if role == row["role"]:
-                raise HTTPException(409, "角色未发生变化")
-            event = f"变更角色 · {row['role']} → {role}"
+        if op in {"scope", "role"}:
+            old = scope.stored(row)
+            if op == "role":
+                # A legacy role-only request can never silently add a module.
+                allowed = scope.defaults(role)["modules"]
+                assignment = scope.grants(
+                    role, old["accounts"], [m for m in old["modules"] if m in allowed]
+                )
+            if role == row["role"] and assignment == old:
+                raise HTTPException(409, "角色和授权范围未发生变化")
+            event = f"变更角色与权限 · {row['role']} → {role} · " + describe(assignment)
             db.execute(
-                "UPDATE pc_users SET role=?,invitation=NULL,expires=0 WHERE name=?", (role, name)
+                """UPDATE pc_users SET role=?,accounts_json=?,modules_json=?,invitation=NULL,expires=0
+                WHERE name=?""",
+                (role, encode(assignment["accounts"]), encode(assignment["modules"]), name),
             )
         elif op in {"enable", "disable"}:
             enabled = op == "enable"

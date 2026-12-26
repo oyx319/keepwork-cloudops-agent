@@ -11,7 +11,9 @@ from fastapi import HTTPException, Request
 
 from cloudops.store import encode
 
-ACCOUNTS = ("xiong1", "xiong2", "volc", "qiniu")
+from . import views
+from .scope import ACCOUNTS
+
 current_actor = ContextVar("pc_actor", default="系统")
 STATES = {
     "new": {"track": "tracking", "submit": "pending"},
@@ -106,14 +108,18 @@ def collector(timeout):
     )
 
 
-async def costs():
+async def collect(path):
     try:
         async with collector(7) as client:
-            res = await client.get("/console/costs", headers={"X-CloudOps": "local"})
+            res = await client.get(path, headers={"X-CloudOps": "local"})
             res.raise_for_status()
-            return decorate(res.json())
+            return res.json()
     except (httpx.HTTPError, ValueError):
         raise HTTPException(503, "无法核对资源，请稍后重试") from None
+
+
+async def costs():
+    return decorate(await collect("/console/costs"))
 
 
 def lookup(data, ref):
@@ -166,16 +172,108 @@ def snapshot(store):
     return {"cases": cases, "history": history}
 
 
+def visible_log(entry, user):
+    if "logs" not in user["modules"]:
+        return False
+    account = entry["account"]
+    if account and account not in user["accounts"]:
+        return False
+    if "members" in user["permissions"]:
+        return True
+    if entry["event"] in {"请求同步账单", "更新本地预算"}:
+        return (
+            "billing" in user["permissions"]
+            and not entry["ref"]
+            and (bool(account) or len(user["accounts"]) == len(ACCOUNTS))
+        )
+    if account:
+        # Never forward an unknown or free-form message to a scoped console.
+        if entry["event"] in TITLES.values():
+            return "review" in user["modules"] and bool(re.fullmatch("[a-f0-9]{32}", entry["ref"]))
+        return (
+            "accounts" in user["modules"]
+            and not entry["ref"]
+            and entry["event"]
+            in {
+                "请求同步",
+                "调整采集范围",
+                "暂停采集",
+                "恢复采集",
+                "验证并设置只读凭据",
+                "移除本机只读凭据",
+                "重载只读身份",
+            }
+        )
+    return (
+        entry["actor"] == user["name"]
+        and not entry["ref"]
+        and entry["event"] in {"登录后台", "退出后台", "完成激活并登录", "修改密码，所有会话已退出"}
+    )
+
+
+def review_item(item, user):
+    safe = views.asset(item, "review")
+    if "billing" in user["permissions"]:
+        safe["warnings"] = item["warnings"]
+        safe["level"] = item.get("level", safe["level"])
+    safe["signal"] = fingerprint(safe)
+    return safe
+
+
 def attach(app):
+    @app.get("/console/resources/{module}")
+    async def resources(module: str, request: Request):
+        require_local(request)
+        user = request.state.user
+        data = await collect("/console/costs")
+        result = views.resources(data, user, module)
+        if module in {"health", "life"}:
+            try:
+                accounts = await collect("/console/accounts")
+                result["instances"] = views.instances(accounts, user, module)
+            except HTTPException:
+                result["instances"] = None
+        if module == "review":
+            cases = snapshot(app.state.store)["cases"]
+            for name, account in result["accounts"].items():
+                items = []
+                for item in data["accounts"][name].get("assets", []):
+                    row = review_item(item, user)
+                    case = cases.get(item["id"], {})
+                    if case.get("account") != name:
+                        case = {}
+                    row["version"] = case.get("version", 0)
+                    row["stateLabel"] = (
+                        case["state"] if case.get("signal") == fingerprint(item) else "new"
+                    )
+                    items.append(row)
+                account["assets"] = items
+        return result
+
     @app.get("/console/work")
     def read_work(request: Request):
         require_local(request)
-        return snapshot(app.state.store)
+        user = request.state.user
+        data = snapshot(app.state.store)
+        cases = {}
+        if "review" in user["modules"]:
+            for ref, case in data["cases"].items():
+                if case["account"] in user["accounts"]:
+                    if "billing" not in user["permissions"]:
+                        case.pop("signal", None)
+                    cases[ref] = case
+        return {"cases": cases, "history": [r for r in data["history"] if visible_log(r, user)]}
 
     @app.post("/console/work/{ref}/{op}")
     async def update_work(ref: str, op: str, request: Request):
         payload = await body(request)
         if op not in TITLES:
             raise HTTPException(404)
-        account, asset = lookup(await costs(), ref)
+        user = request.state.user
+        data = await costs()
+        account, asset = lookup({"accounts": views.select(data["accounts"], user)}, ref)
+        if not user["full"]:
+            if payload.get("signal") != review_item(asset, user)["signal"]:
+                raise HTTPException(409, "风险信息已变更，请刷新复核")
+            payload["signal"] = fingerprint(asset)
         return transition(app.state.store, account, asset, op, payload)

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 
 from cloudops.store import Store
 
-from . import identity, work
+from . import identity, scope, work
 
 # Only the sign-in shell, local health signal and static assets may be served anonymously.
 PUBLIC_POST = {"/auth/login", "/auth/activate"}
@@ -25,6 +25,7 @@ READS = {
     "/console/links",
     "/console/knowledge",
     "/console/learning",
+    *("/console/resources/" + m for m in scope.RESOURCES),
 }
 WRITES = {
     "/auth/logout": "read",
@@ -36,19 +37,19 @@ WRITES = {
     "/console/advice/preview": "advice",
     "/console/stream/matrix": "replay",
     "/console/stream/replay": "replay",
-    "/console/lab/protocols": "credentials",
+    "/console/lab/protocols": "integrations",
     "/console/learning/verify": "rsi",
     "/console/learning/receipt": "rsi",
 }
 PATTERNS = (
-    (r"/auth/users/(create|enable|disable|role|reset|revoke)", "members"),
+    (r"/auth/users/(create|enable|disable|role|scope|reset|revoke)", "members"),
     (
         r"/console/accounts/(xiong1|xiong2|volc|qiniu)/(connect|forget|reload|save|pause|resume)",
         "credentials",
     ),
     (r"/console/accounts/(xiong1|xiong2|volc|qiniu)/sync", "sync"),
-    (r"/console/models/(save|activate|disable|delete|test)", "credentials"),
-    (r"/console/stream/credentials/(save|remove)", "credentials"),
+    (r"/console/models/(save|activate|disable|delete|test)", "integrations"),
+    (r"/console/stream/credentials/(save|remove)", "integrations"),
     (r"/console/work/[a-f0-9]{32}/(track|untrack|submit)", "track"),
     (r"/console/work/[a-f0-9]{32}/(return|review)", "review"),
     (r"/console/drill/(start|end)", "drill"),
@@ -120,7 +121,7 @@ async def check(request, call_next):
     if not user or headers.get("x-cloudops-session") != user["tag"]:
         return refuse(401)
     required = permission(method, path)
-    if not required or required not in user["permissions"]:
+    if not required or required not in user["permissions"] or not scope.permits(user, path):
         if required and method == "POST":
             with request.app.state.store.tx() as db:
                 work.log(db, "拒绝越权操作 · " + required, actor=user["name"])
@@ -138,7 +139,18 @@ async def guard(request, call_next):
     # never takes effect in the middle of an already-authorized credential request.
     required = permission(request.method, request.scope["path"])
     if request.method == "POST" and (
-        required in {"members", "credentials"} or request.scope["path"] == "/auth/password"
+        required
+        in {
+            "members",
+            "credentials",
+            "integrations",
+            "budget",
+            "billing_sync",
+            "sync",
+            "review",
+            "track",
+        }
+        or request.scope["path"] == "/auth/password"
     ):
         async with request.app.state.access_lock:
             return await check(request, call_next)

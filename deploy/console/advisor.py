@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request
 from cloudops.rsi.knowledge import SKILLS
 from cloudops.store import encode
 
-from . import external, work
+from . import external, views, work
 
 RULES = {
     "到期": "expiry",
@@ -45,7 +45,7 @@ PROMPT = (
 )
 
 
-def evidence(data, ref="", scope="all"):
+def evidence(data, ref="", scope="all", *, financial=True, account_count=None):
     if scope not in (*work.ACCOUNTS, "all"):
         raise HTTPException(400)
     if ref:
@@ -85,7 +85,7 @@ def evidence(data, ref="", scope="all"):
         spent = sum(data["accounts"][n]["history"][current]["total"] for n in group)
         return spent * 100 >= limit * plan.get("warning", 100)
 
-    if not ref:
+    if not ref and financial:
         warnings = sum(over_limit([n], n) for n in names)
         if scope == "all" and set(names) == set(work.ACCOUNTS):
             warnings += int(over_limit(names, "company"))
@@ -103,20 +103,25 @@ def evidence(data, ref="", scope="all"):
         "高风险项": sum(a["level"] == 3 for a in items),
         "已到期未核实": sum(expired(a) for a in independent),
         "未来七天独立到期": sum(not expired(a) and a.get("days", 9999) <= 7 for a in independent),
-        "付费项仅有财务证据": sum(
-            bool(a.get("direct")) and a.get("coverage") == "finance" for a in items
-        ),
         "风险类别": dict(signals),
-        "未取得本月有效账单的账号": sum(not usable(n) for n in names),
-        "未纳入的账号": len(work.ACCOUNTS) - len(names) if not ref and scope == "all" else 0,
+        "未纳入的账号": (account_count if account_count is not None else len(work.ACCOUNTS))
+        - len(names)
+        if not ref and scope == "all"
+        else 0,
     }
+    if financial:
+        snapshot["付费项仅有财务证据"] = sum(
+            bool(a.get("direct")) and a.get("coverage") == "finance" for a in items
+        )
+        snapshot["未取得本月有效账单的账号"] = sum(not usable(n) for n in names)
     if ref:
         a = items[0]
         if a.get("days") is not None and independent:
             snapshot["到期剩余天数"] = int(a["days"])
         if a.get("cpu"):
             snapshot["近七天CPU百分比"] = {k: float(a["cpu"][k]) for k in ("p95", "peak")}
-        snapshot["仅财务记录"] = not bool(set(a["sources"]) - {"账单", "消耗"})
+        if financial:
+            snapshot["仅财务记录"] = not bool(set(a.get("sources", [])) - {"账单", "消耗"})
     order = sorted(signals, key=lambda k: (k not in ("到期", "状态"), -signals[k], k))
     categories = order[:3] or ["核验"]
     guidance = [TIPS[k] for k in categories]
@@ -265,7 +270,29 @@ def attach(app):
         ref = payload.get("ref", "")
         if not set(payload) <= {"ref", "scope", "stamp"} or not isinstance(ref, str):
             raise HTTPException(400)
-        info = evidence(await work.costs(), ref, payload.get("scope", "all"))
+        user = request.state.user
+        target = payload.get("scope", "all")
+        if target not in (*work.ACCOUNTS, "all"):
+            raise HTTPException(400)
+        if target != "all" and target not in user["accounts"]:
+            raise HTTPException(403)
+        if ref and not set(user["modules"]) & {
+            "events",
+            "life",
+            "health",
+            "opt",
+            "security",
+            "review",
+        }:
+            raise HTTPException(403)
+        data = await work.costs()
+        info = evidence(
+            data if user["full"] else views.advice(data, user),
+            ref,
+            target,
+            financial="billing" in user["permissions"],
+            account_count=len(user["accounts"]),
+        )
         if request.url.path.endswith("/preview"):
             return {**app.state.advisor.preview(info), **info}
         result = await app.state.advisor.explain(info, payload.get("stamp"))

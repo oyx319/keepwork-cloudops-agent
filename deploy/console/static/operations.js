@@ -1,8 +1,8 @@
-import { clouds } from "./data.js";
+import { accountKeys, clouds } from "./data.js";
 import { call as fetch } from "./session.js";
 import { buckets, expiring, usableBill, coverageCounts } from "./risk.js";
 
-export const accountKeys = ["xiong1", "xiong2", "volc", "qiniu"];
+export { accountKeys };
 const fmt = (v) =>
   v == null
     ? "—"
@@ -280,7 +280,7 @@ export function workPanel(
       .map((l) =>
         row([
           stamp(l.at),
-          esc(l.event),
+          `<div class="scope-name">${esc(l.event)}</div>`,
           esc(short(l.account)),
           esc(l.actor),
           find(l.ref) ? op("查看", "case", l.ref) : l.ref ? esc(l.ref) : "—",

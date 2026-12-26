@@ -130,7 +130,9 @@ class CostBook:
                 for asset in result[name]["assets"]:
                     ref = [identity(account), name, asset["code"], asset["region"], asset["ref"]]
                     asset["id"] = hashlib.sha256(json.dumps(ref).encode()).hexdigest()[:32]
-        return dict(accounts=result, months=months, budgets=self.budgets, **self.progress(now))
+        return dict(
+            accounts=result, months=months, budgets=self.effective_budgets(), **self.progress(now)
+        )
 
     def progress(self, now=None):
         # Expiries and the rolling ledger change even if providers return no new rows.
@@ -138,29 +140,60 @@ class CostBook:
         return {
             "active": sorted(self.active),
             "revision": self.revision,
-            "queued": self.force,
+            "queued": sorted(self.force) if isinstance(self.force, set) else self.force,
             "as_of": minute,
         }
 
-    def save_budget(self, body):
-        if not isinstance(body, dict) or set(body) != {"rev", "limits", "month", "warning"}:
+    def effective_budgets(self):
+        # A partial editor must not freeze other accounts' inherited monthly limits.
+        plans = self.budgets["plans"]
+        defaults = plans.get("default", {})
+        empty = dict.fromkeys(["company", *self.fleet.accounts])
+        result = {}
+        for month, plan in plans.items():
+            base = {} if month == "default" or "warning" in plan else defaults
+            result[month] = {
+                "limits": {**empty, **base.get("limits", {}), **plan["limits"]},
+                "warning": plan.get("warning", defaults.get("warning", 80)),
+            }
+        return {"rev": self.budgets["rev"], "plans": result}
+
+    def save_budget(self, body, allowed=None):
+        all_accounts = set(self.fleet.accounts)
+        allowed = all_accounts if allowed is None else set(allowed)
+        if not allowed or not allowed <= all_accounts:
+            raise ValueError
+        full = allowed == all_accounts
+        expected = {"rev", "limits", "month"}
+        if full:
+            expected.add("warning")
+        if not isinstance(body, dict) or set(body) != expected or type(body["rev"]) is not int:
             raise ValueError
         if body["rev"] != self.budgets["rev"]:
             raise HTTPException(409, "预算已更新，请刷新后重试")
         limits = body["limits"]
-        if not isinstance(limits, dict) or set(limits) != {"company", *self.fleet.accounts.keys()}:
+        if not isinstance(limits, dict) or set(limits) != (
+            {"company", *allowed} if full else allowed
+        ):
             raise ValueError
         if any(
             x is not None and (type(x) is not int or not 1 <= x <= 10**13) for x in limits.values()
         ):
             raise ValueError
-        if type(body["warning"]) is not int or not 1 <= body["warning"] <= 100:
+        if full and (type(body["warning"]) is not int or not 1 <= body["warning"] <= 100):
             raise ValueError
         month = body["month"]
         if month not in ["default", *periods()]:
             raise ValueError
         plans = dict(self.budgets["plans"])
-        if all(v is None for v in limits.values()):
+        if not full:
+            plan = plans.get(month, {})
+            values = {**plan.get("limits", {}), **limits}
+            if "warning" not in plan and all(v is None for v in values.values()):
+                plans.pop(month, None)
+            else:
+                plans[month] = {**plan, "limits": values, "at": int(time.time())}
+        elif all(v is None for v in limits.values()):
             plans.pop(month, None)
         else:
             plans[month] = {"limits": limits, "warning": body["warning"], "at": int(time.time())}
@@ -270,7 +303,12 @@ class CostBook:
     async def cycle(self):
         force = self.force
         self.force = False
-        await asyncio.gather(*(self.single(a, force) for a in self.fleet.accounts.values()))
+        await asyncio.gather(
+            *(
+                self.single(a, force is True or (isinstance(force, set) and a.name in force))
+                for a in self.fleet.accounts.values()
+            )
+        )
 
     async def run(self):
         while True:
@@ -295,6 +333,11 @@ def routes(app):
         if request.headers.get("x-cloudops") != "local":
             raise HTTPException(403)
         book = app.state.costs
+        # Set only by the authenticated PC process on the private Unix socket.
+        header = request.headers.get("x-cloudops-accounts")
+        allowed = set(book.fleet.accounts) if header is None else set(header.split(","))
+        if not allowed or not allowed <= set(book.fleet.accounts):
+            raise HTTPException(403)
         if op == "sync":
             if (
                 book.active
@@ -304,7 +347,7 @@ def routes(app):
             ):
                 raise HTTPException(409, "正在同步或操作过于频繁")
             book.last_manual = time.monotonic()
-            book.force = True
+            book.force = True if allowed == set(book.fleet.accounts) else allowed
             return {"ok": True}
         if op != "budget":
             raise HTTPException(404)
@@ -314,7 +357,7 @@ def routes(app):
                 or not 0 < int(request.headers.get("content-length", "0")) <= 2048
             ):
                 raise ValueError
-            book.save_budget(await request.json())
+            book.save_budget(await request.json(), allowed)
         except (TypeError, ValueError):
             raise HTTPException(400, "请核对预算金额和预警比例") from None
-        return book.budgets
+        return book.effective_budgets()

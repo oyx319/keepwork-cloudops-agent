@@ -11,7 +11,20 @@ from fastapi import FastAPI, HTTPException, Request
 
 from cloudops.store import Store
 
-from . import access, identity, work
+from . import access, identity, scope, work
+
+
+async def as_admin(request, call_next):
+    """Explicit principal for unit apps without the PC login middleware."""
+    request.state.user = {
+        **scope.defaults("admin"),
+        "name": "admin",
+        "role": "admin",
+        "permissions": sorted(scope.ROLES["admin"]),
+        "full": True,
+    }
+    return await call_next(request)
+
 
 BASE = "http://127.0.0.1:8080"
 HOST = "127.0.0.1:8080"
@@ -65,7 +78,16 @@ async def browser(app):
 async def session(c):
     response = (await c.get("/auth/session")).raise_for_status()
     user = response.json()["user"]
-    assert user and set(user) == {"name", "role", "permissions", "expires", "tag"}
+    assert user and set(user) == {
+        "name",
+        "role",
+        "permissions",
+        "expires",
+        "tag",
+        "accounts",
+        "modules",
+        "full",
+    }
     c.headers[SID] = user["tag"]
     return user
 
@@ -146,7 +168,12 @@ def test_role_matrix_does_not_trust_role_in_request(app, role):
             await setup_admin(app, admin)
             name = "new_" + role
             invite = (
-                (await admin.post("/auth/users/create", json={"role": role, "name": name}))
+                (
+                    await admin.post(
+                        "/auth/users/create",
+                        json={"role": role, "name": name, **scope.defaults(role)},
+                    )
+                )
                 .raise_for_status()
                 .json()
             )
@@ -154,7 +181,11 @@ def test_role_matrix_does_not_trust_role_in_request(app, role):
             assert user["role"] == role
             other.headers.update({"X-Role": "admin", "X-Username": "admin"})
             for url in access.READS:
-                assert (await other.get(url)).json() == {"actor": name}
+                result = await other.get(url)
+                if url.startswith("/console/costs") and role not in scope.FINANCIAL:
+                    assert result.status_code == 403
+                else:
+                    assert result.json() == {"actor": name}
             managers = {"admin"}
             operators = {"admin", "ops"}
             finances = {"admin", "finance"}
@@ -185,7 +216,7 @@ def test_role_matrix_does_not_trust_role_in_request(app, role):
                     ],
                     finances,
                 ),
-                (["/console/costs/sync"], finances | operators),
+                (["/console/costs/sync"], finances),
             ]
             for paths, allowed in matrix:
                 for url in paths:
@@ -395,7 +426,9 @@ def test_rollover_and_role_grants_are_atomic(app):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(attempt, range(2))) == [200, 401]
-    other = identity.manage(store, "admin", "create", {"name": "safety", "role": "admin"})
+    other = identity.manage(
+        store, "admin", "create", {"name": "safety", "role": "admin", **scope.defaults("admin")}
+    )
     key = identity.authenticate(
         store,
         HOST,

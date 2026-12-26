@@ -419,7 +419,7 @@ def attach(app):
         ai = await app.state.advisor.status()
         credentials = app.state.robot.public()
         user = getattr(request.state, "user", None)
-        if user and "credentials" not in user["permissions"]:
+        if user and "integrations" not in user["permissions"]:
             credentials.pop("revision", None)
             ai = {
                 k: ai[k] for k in ("mode", "ready", "encrypted", "storage_error", "last") if k in ai
@@ -466,6 +466,11 @@ def attach(app):
         if set(item) != {"scenario", "role"}:
             raise HTTPException(400)
         result = await replay(**item)
+        if "billing" not in request.state.user["permissions"] and item["scenario"] in {
+            "账单",
+            "过期账单",
+        }:
+            result["reply"] = "已隐藏模拟账单内容"
         with app.state.store.tx() as db:
             work.log(db, "本地机器人回放 · " + item["scenario"])
         return result

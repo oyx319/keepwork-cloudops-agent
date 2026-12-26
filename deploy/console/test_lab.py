@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException
 from cloudops.store import Store
 
 from . import advisor, channel, external, lab, streaming, work
+from .test_access import as_admin
 from .test_links import example, profile
 
 
@@ -42,6 +43,7 @@ def test_all_protocols_and_custom_preflight_without_network(monkeypatch):
 
 def test_gates_and_error_handling(tmp_path, monkeypatch):
     app = FastAPI()
+    app.middleware("http")(as_admin)
     app.state.advisor = advisor.Advisor(tmp_path)
     app.state.store = Store(tmp_path / "app.db")
     work.setup(app.state.store)

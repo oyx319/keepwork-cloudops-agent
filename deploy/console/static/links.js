@@ -1,7 +1,6 @@
-import { accountKeys } from "./operations.js";
-import { call as fetch } from "./session.js";
+import { current, call as fetch } from "./session.js";
 import { modelUI } from "./models.js";
-import { clouds, skillNames } from "./data.js";
+import { accountKeys, clouds, skillNames } from "./data.js";
 
 const roleLabels = {
   admin: "管理员",
@@ -91,7 +90,7 @@ export function integrations(
   }
   function robotSettings(ding) {
     const account = ding.credentials;
-    if (!can("credentials"))
+    if (!can("integrations"))
       return soft(
         "机器人凭据",
         (account?.storage_error
@@ -214,7 +213,7 @@ export function integrations(
       ? details(advice)
       : soft(
           "建议生成范围",
-          "按当前可用的风险类别、计数和账单覆盖情况生成。单项核查可在资源详情中发起。",
+          "仅分析授权范围内的账号与模块。单项核查可在资源详情中发起。",
         );
     const panel = card(
       "AI 运营助手",
@@ -223,7 +222,7 @@ export function integrations(
      <p class="link-caption">${ai.ready ? "生成建议会调用已启用的外部模型。" : "外部模型未启用，目前只展示规则。"}模型输入仅含结构化统计与核查规则，排除资源名、原始日志、账单金额和密钥。</p>
      ${
        can("advice")
-         ? `<div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...accountKeys], scope, (k) => (k === "all" ? "全部云账号" : clouds[accountKeys.indexOf(k)].label))}</select>${ai.ready ? "" : button("预览输入", "preview", "", "link")}${button(icon("sparkles") + (loading ? "正在分析…" : ai.ready ? "预览并生成简报" : "生成巡检简报"), "brief", "", "btn primary")}</div>
+         ? `<div class="tools links-controls"><select class="input" aria-label="简报范围" id="brief-scope" ${loading ? "disabled" : ""}>${options(["all", ...(current?.accounts || [])], scope, (k) => (k === "all" ? "全部授权账号" : clouds[accountKeys.indexOf(k)].label))}</select>${ai.ready ? "" : button("预览输入", "preview", "", "link")}${button(icon("sparkles") + (loading ? "正在分析…" : ai.ready ? "预览并生成简报" : "生成巡检简报"), "brief", "", "btn primary")}</div>
      ${loading ? '<div class="link-wait">核对本期数据，整理处置顺序…</div>' : generated}`
          : soft("当前为查看模式", "管理员和运维可生成运营简报。")
      }`),
@@ -245,7 +244,7 @@ export function integrations(
     );
     return (
       `<div class="op-grid links-grid">${panel}${simulator}</div>` +
-      (can("credentials")
+      (can("integrations")
         ? models.view()
         : soft("模型配置", "仅管理员可以查看模型配置和更换密钥。"))
     );

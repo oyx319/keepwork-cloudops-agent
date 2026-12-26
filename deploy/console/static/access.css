@@ -215,6 +215,145 @@
 #access-form > button {
   min-height: 39px;
 }
+[hidden] {
+  display: none !important;
+}
+.grant-set {
+  position: relative;
+  border: 0;
+  margin-inline: 0;
+  padding: 0;
+  min-width: 0;
+}
+.grant-set legend {
+  font-weight: 600;
+  color: #263751;
+  font-size: 14px;
+  padding: 0;
+}
+.grant-set legend span {
+  color: #637795;
+  font-size: 12px;
+  margin-left: 6px;
+  font-weight: 400;
+}
+.grant-actions {
+  display: flex;
+  gap: 12px;
+  position: absolute;
+  top: -23px;
+  right: 0;
+}
+.grant-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 11px;
+}
+.grant-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 10px;
+  border: 1px solid #dde5f0;
+  border-radius: 9px;
+  color: #405471;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.grant-list input {
+  accent-color: #315ff5;
+  height: 16px;
+  width: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.grant-list label:has(:checked) {
+  border-color: #aac3ff;
+  background: #f0f5ff;
+  color: #254dc4;
+}
+.grant-list label:has(:disabled) {
+  background: #f6f8fb;
+  border-color: #e8edf4;
+  color: #8998b0;
+  cursor: not-allowed;
+}
+.grant-note {
+  background: #f3f7fd;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px !important;
+}
+.grant-note:empty {
+  display: none;
+}
+[data-act="member-scope"] {
+  margin-right: 12px;
+}
+.scope-filters,
+.scope-pages,
+.scope-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px 18px;
+}
+.scope-filters select {
+  width: auto;
+  max-width: 100%;
+}
+.scope-filters input {
+  flex: 1;
+  min-width: min(100%, 205px);
+}
+.scope-pages {
+  padding-top: 16px;
+  justify-content: space-between;
+}
+.scope-note {
+  color: #647690;
+  font-size: 13px;
+  padding-top: 8px;
+  line-height: 1.7;
+}
+.scope-note .i {
+  width: 16px;
+  color: #3d71e8;
+}
+.scope-name {
+  max-width: 280px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scope-name b {
+  font-weight: 550;
+}
+.scope-name small {
+  display: block;
+}
+.scope-dates summary {
+  padding: 14px 22px;
+  color: var(--blue);
+  cursor: pointer;
+  font-size: 13px;
+}
+@media (max-width: 500px) {
+  .scope-filters,
+  .scope-pages,
+  .scope-note {
+    padding-inline: 14px;
+  }
+  .scope-filters select {
+    flex: 1;
+    min-width: 0;
+  }
+  .scope-name {
+    min-width: 130px;
+  }
+}
 @media (max-width: 1020px) {
   .role-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

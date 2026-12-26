@@ -24,7 +24,7 @@ def can_read(cfg, actor, row):
     if r == "admin":
         return True
     if row["category"] == "cost":
-        return r == "finance" or (r == "ops" and cfg["users"][actor].get("cost", False))
+        return r == "finance"
     if row["category"] == "security":
         return r == "ops"
     return r in {"ops", "viewer"}

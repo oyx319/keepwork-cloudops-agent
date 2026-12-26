@@ -94,7 +94,16 @@ def inside():
                 base_url=base, headers={"X-CloudOps": "local", "Origin": base}, trust_env=False
             ) as other:
                 new = (
-                    client.post("/auth/users/create", json={"name": role, "role": role})
+                    client.post(
+                        "/auth/users/create",
+                        json={
+                            "name": role,
+                            "role": role,
+                            "accounts": ["xiong2"],
+                            "modules": ["accounts", "health", "review", "links"]
+                            + (["cost"] if role == "finance" else []),
+                        },
+                    )
                     .raise_for_status()
                     .json()
                 )
@@ -106,6 +115,38 @@ def inside():
                 assert person["role"] == role
                 other.headers.update({"X-CloudOps-Session": person["tag"], "X-Role": "admin"})
                 assert other.get("/auth/users").status_code == 403
+                assert other.get("/console/knowledge").status_code == 403
+                assert other.get("/console/resources/life").status_code == 403
+                health = other.get("/console/resources/health").raise_for_status().json()
+                assert set(health["accounts"]) == {"xiong2"}
+                assert "budgets" not in health and "history" not in health["accounts"]["xiong2"]
+                assert other.post("/console/accounts/xiong1/sync", json={}).status_code == 403
+                assert other.get("/console/costs").status_code == (
+                    200 if role == "finance" else 403
+                )
+                rows = other.get("/console/accounts").raise_for_status().json()
+                assert [r["id"] for r in rows["accounts"]] == ["xiong2"]
+                if role == "finance":
+                    record = other.get("/console/costs").json()
+                    assert set(record["accounts"]) == {"xiong2"}
+                    assert "company" not in str(record["budgets"])
+                    scoped = {
+                        "month": "default",
+                        "rev": record["budgets"]["rev"],
+                        "limits": {"xiong2": 2500},
+                    }
+                    budget_path = "/console/costs/budget"
+                    assert (
+                        other.post(
+                            budget_path, json={**scoped, "limits": {"company": 2500}}
+                        ).status_code
+                        == 403
+                    )
+                    updated = other.post(budget_path, json=scoped).raise_for_status().json()
+                    assert updated["plans"]["default"]["limits"] == scoped["limits"]
+                    assert "company" not in str(updated)
+                else:
+                    assert "archive" not in rows
                 assert other.get("/console/work").status_code == 200
                 links = other.get("/console/links").json()
                 assert (
@@ -123,7 +164,19 @@ def inside():
                     "stream/credentials/remove",
                 ):
                     assert other.post("/console/" + path, json={"role": "admin"}).status_code == 403
-                assert other.post("/auth/logout").is_success
+                member = next(
+                    x for x in client.get("/auth/users").json()["users"] if x["name"] == role
+                )
+                client.post(
+                    "/auth/users/scope",
+                    json={
+                        "name": role,
+                        "role": role,
+                        "revision": member["revision"],
+                        "accounts": [],
+                        "modules": [],
+                    },
+                ).raise_for_status()
                 assert other.get("/console/work").status_code == 401
         print("PC activation, authentication and administrator-only credential access passed.")
         for js in [
@@ -132,6 +185,7 @@ def inside():
             "entry",
             "session",
             "members",
+            "scoped",
             "accounts",
             "operations",
             "links",

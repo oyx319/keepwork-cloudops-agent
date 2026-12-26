@@ -1,4 +1,4 @@
-import { clouds } from "./data.js";
+import { accountKeys, clouds } from "./data.js";
 import { call as fetch } from "./session.js";
 import { usableBill } from "./risk.js";
 
@@ -65,6 +65,10 @@ export function cloudPanel(ui, book) {
     try {
       const value = await api("/console/accounts");
       if (id !== seq) return false;
+      // Provider-specific forms use canonical indices, even for a single authorized account.
+      const indexed = [];
+      for (const a of value.accounts) indexed[accountKeys.indexOf(a.id)] = a;
+      value.accounts = indexed;
       const changed = offline || JSON.stringify(data) !== JSON.stringify(value);
       data = value;
       offline = false;
@@ -81,6 +85,10 @@ export function cloudPanel(ui, book) {
     if (a.source === "none") return pill("待授权", "gray");
     if (a.paused) return pill("已暂停", "gray");
     if (a.busy) return pill("同步中", "blue");
+    if (!can("billing"))
+      return a.healthy
+        ? pill("已连接", "green")
+        : pill(a.checked ? "待检查" : "待同步", "orange");
     const good = a.scopes.filter(
       (s) => a.results[s]?.at && !a.results[s]?.error,
     );
@@ -323,10 +331,12 @@ export function cloudPanel(ui, book) {
           "操作权限",
           "后台仅开放列出的查询，不能更改云资源或付款。现有凭据在云端的实际授权范围未核验。建议为每个账号单独签发最小权限的只读密钥。",
         ) +
-        soft(
-          "费用口径",
-          "腾讯云为折后金额，火山引擎为应付金额，七牛云为结算单费用。各厂商的出账时间可能不同，未出账时单独显示上期结算金额。",
-        ),
+        (can("billing")
+          ? soft(
+              "费用口径",
+              "腾讯云为折后金额，火山引擎为应付金额，七牛云为结算单费用。各厂商的出账时间可能不同，未出账时单独显示上期结算金额。",
+            )
+          : ""),
     );
   }
   function pickService() {
@@ -452,7 +462,7 @@ ${i < 2 ? "<p class='note'>账单、消耗和续费均按账号全地域读取�
     const info = Object.entries(a.results)
       .map(
         ([k, r]) =>
-          `<div class="soft"><div class="line"><b>${titles[k]}</b>${r.error ? pill("需检查", "orange") : pill("查询成功", "green")}</div><p>${value(a, k)}</p>${r.error && r.at ? '<small class="bad">' + esc(r.error) + "</small>" : ""}${r.pending ? "<small>获取于 " + time(r.at) + "</small>" : ""}${k === "instances" && r.at ? "<small>已知到期日 " + r.value.expires.length + " 台" + (r.value.expires.length ? " · 最早 " + esc(r.value.expires[0]) : "") + "</small>" : ""}</div>`,
+          `<div class="soft"><div class="line"><b>${titles[k]}</b>${r.error ? pill("需检查", "orange") : pill("查询成功", "green")}</div><p>${value(a, k)}</p>${r.error && r.at ? '<small class="bad">' + esc(r.error) + "</small>" : ""}${r.pending ? "<small>获取于 " + time(r.at) + "</small>" : ""}${k === "instances" && r.at && r.value?.expires ? "<small>已知到期日 " + r.value.expires.length + " 台" + (r.value.expires.length ? " · 最早 " + esc(r.value.expires[0]) : "") + "</small>" : ""}</div>`,
       )
       .join("");
     open(
@@ -474,7 +484,7 @@ ${!can("credentials") ? "<small>凭据、采集范围和暂停状态仅管理员
   }
   async function finish(msg, close = true) {
     if (close) drawer.close();
-    await Promise.all([load(), book.fresh(true)]);
+    await Promise.all([load(), can("billing") && book.fresh(true)]);
     render();
     toast(msg);
   }
@@ -482,6 +492,7 @@ ${!can("credentials") ? "<small>凭据、采集范围和暂停状态仅管理员
     if (op === "help") return help();
     if (offline || !data) return toast("采集服务不可用，请稍后重试。");
     if (op === "add") return pickService();
+    if (op !== "all" && op !== "bill" && !data.accounts[+id]) return;
     if (op === "credentials") return credentials(+id);
     if (op === "forget") return forget(+id);
     if (op === "config") return config(+id);
@@ -572,5 +583,12 @@ ${!can("credentials") ? "<small>凭据、采集范围和暂停状态仅管理员
       render();
     }
   });
-  return { load, view, action, resources, snapshot: () => ({ data, offline }) };
+  return {
+    load,
+    view,
+    action,
+    status,
+    resources,
+    snapshot: () => ({ data, offline }),
+  };
 }

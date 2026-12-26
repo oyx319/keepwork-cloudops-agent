@@ -192,15 +192,7 @@ test("role-specific action visibility applies across panels and shortcuts", asyn
     (action) =>
       allowed(action, (k) => perms.includes(k));
   const view = member("read");
-  const ops = member(
-    "sync",
-    "billing_sync",
-    "advice",
-    "track",
-    "drill",
-    "rsi",
-    "replay",
-  );
+  const ops = member("sync", "advice", "track", "drill", "rsi", "replay");
   const finance = member("budget", "billing_sync", "review");
   for (const key of [
     "cloud-add",
@@ -213,12 +205,12 @@ test("role-specific action visibility applies across panels and shortcuts", asyn
     "links-model-test",
     "links-robot-save",
     "links-robot-remove",
-    "member-role",
+    "member-scope",
     "member-reset",
     "member-manage",
   ]) {
     assert.ok(!view(key) && !ops(key) && !finance(key), key);
-    assert.ok(member("members", "credentials")(key));
+    assert.ok(member("members", "credentials", "integrations")(key));
   }
   for (const key of [
     "cloud-sync",
@@ -226,16 +218,26 @@ test("role-specific action visibility applies across panels and shortcuts", asyn
     "links-brief",
     "work-submit",
     "work-track",
+    "scope-track",
+    "scope-submit",
     "draft-candidate",
     "learn-run",
     "drill",
   ]) {
     assert.ok(!view(key) && ops(key) && !finance(key), key);
   }
-  for (const key of ["cost-budget", "work-review", "work-return"]) {
+  for (const key of [
+    "cost-budget",
+    "work-review",
+    "work-return",
+    "scope-review",
+    "scope-return",
+  ]) {
     assert.ok(!view(key) && !ops(key) && finance(key), key);
   }
-  assert.ok(!view("cost-sync") && ops("cost-sync") && finance("cost-sync"));
+  assert.ok(!view("cost-sync") && !ops("cost-sync") && finance("cost-sync"));
+  assert.ok(!member("credentials")("links-robot-save"));
+  assert.ok(!member("integrations")("cloud-credentials"));
   assert.ok(view("cloud-config") && view("identity-profile"));
   await assert.rejects(call("https://example.invalid/console/accounts"));
 });
