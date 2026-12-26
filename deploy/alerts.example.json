@@ -1,0 +1,22 @@
+{
+  "endpoints": {
+    "alertmanager": "http://alertmanager.monitoring.svc:9093",
+    "metrics": "http://cluster-metrics.monitoring.svc:9090",
+    "probes": "http://service-metrics.monitoring.svc:9090",
+    "keep": "http://alerts.operations.svc:8080/v2",
+    "holmes": "http://diagnosis.operations.svc/api",
+    "bridge": "http://results.operations.svc:8080"
+  },
+  "model": "configured-model",
+  "keyword": "值班",
+  "signed": true,
+  "dependency_aliases": {},
+  "prometheus_names": {
+    "metrics": "monitoring/cluster",
+    "probes": "monitoring/services"
+  },
+  "production_resources": [],
+  "interval": 30,
+  "escalate_after": 300,
+  "notify": false
+}
