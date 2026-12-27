@@ -4,9 +4,11 @@
 
 | 服务 | 业务数据卷内的文件 | 独立密钥卷 | 读取者 |
 | --- | --- | --- | --- |
-| PC 采集器 | `identities/{xiong1,xiong2,volc,qiniu}.json` | `collector-keys` | collector |
+| PC 采集器 | `identities/<账号标识>.json` | `collector-keys` | collector |
 | PC 控制台 | `private/models.json`、`private/dingtalk.json` | `console-keys` | cloudops |
 | 独立智能体 | `agent-private/variables.json` | `agent-keys` | 单独运行的 worker |
+
+表中的 `<账号标识>` 指采集器使用的内部标识。迁移时保留原文件名，避免影响解密。
 
 默认 Compose 为卷名加项目名前缀。服务内的数据根目录是 `/app/runtime`，主密钥文件为 `/app/vault-keys/<角色>.key`。服务角色分别为 `collector`、`console` 和 `agent`。每个服务使用独立的 32 字节随机主密钥。新部署要把密钥卷纳入单独的受保护备份。不要把密钥值放入 Dockerfile、Compose、命令参数、日志或 GitHub。
 

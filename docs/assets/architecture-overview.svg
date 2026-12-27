@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 448" width="1040" height="448" role="img" aria-labelledby="title desc">
+  <title id="title">KeepWork CloudOps 的三条独立运行路径</title>
+  <desc id="desc">云账号数据经本机采集器送至后台。监听器只读监控数据，并单向通知钉钉群。生产变更需要独立的企业应用单聊、审批和限定执行器。</desc>
+  <style>
+    text { font: 17px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; text-anchor: middle; fill: #405865 }
+    .head { font-size: 22px; font-weight: 700; fill: currentColor }
+    .label { font-size: 20px; font-weight: 700; fill: #102f43 }
+    .icon, .arrow { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round }
+    .arrow { stroke-width: 2 }
+    .flow { fill: currentColor; font-size: 16px }
+  </style>
+  <rect width="1040" height="448" rx="12" fill="#fff"/>
+  <g transform="translate(12 12)" color="#155ba6">
+    <rect width="1016" height="136" rx="9" fill="#f4f8fe"/>
+    <rect width="164" height="136" rx="9" fill="#e0edfc"/>
+    <text x="82" y="62" class="head">多云运营</text>
+    <text x="82" y="91">本机双容器</text>
+    <g class="icon" transform="translate(253 16)">
+      <path d="M10 31a9 9 0 0 1-1-18 13 13 0 0 1 25-2 10 10 0 0 1 0 20Z"/>
+      <path d="M15 21h14m-7-6v12"/>
+    </g>
+    <text class="label" x="275" y="80">四个云账号</text>
+    <text x="275" y="110">腾讯云 ×2、火山、七牛</text>
+    <path class="arrow" d="M380 68H472m-9-8 9 8-9 8"/>
+    <text class="flow" x="426" y="54">只读结果</text>
+    <g class="icon" transform="translate(567 15)">
+      <rect width="42" height="15" rx="3"/><rect y="22" width="42" height="15" rx="3"/>
+      <path d="M7 8h3m7 0h18M7 30h3m7 0h18"/>
+    </g>
+    <text class="label" x="588" y="80">独立采集器</text>
+    <text x="588" y="110">账单、资源与指标</text>
+    <path class="arrow" d="M700 68H792m-9-8 9 8-9 8"/>
+    <text class="flow" x="746" y="54">本机套接字</text>
+    <g class="icon" transform="translate(882 14)">
+      <rect width="46" height="31" rx="3"/>
+      <path d="M23 31v8m-9 0h18M9 24v-6m9 6V8m10 16V13m9 11V5"/>
+    </g>
+    <text class="label" x="904" y="80">运营管理后台</text>
+    <text x="904" y="110">六大模块与分级授权</text>
+  </g>
+  <g transform="translate(12 156)" color="#006c62">
+    <rect width="1016" height="136" rx="9" fill="#f1f9f8"/>
+    <rect width="164" height="136" rx="9" fill="#d8f2ed"/>
+    <text class="head" x="82" y="62">告警跟踪</text>
+    <text x="82" y="91">独立监听器</text>
+    <g class="icon" transform="translate(252 15)">
+      <rect width="46" height="37" rx="5"/>
+      <path d="M5 20h7l6-12 7 21 5-14 4 5h7"/>
+    </g>
+    <text class="label" x="275" y="80">监控告警</text>
+    <text x="275" y="110">Alertmanager / Keep</text>
+    <path class="arrow" d="M380 68H472m-9-8 9 8-9 8"/>
+    <text class="flow" x="426" y="54">筛选归并</text>
+    <g class="icon" transform="translate(567 13)">
+      <circle cx="17" cy="17" r="16"/><path d="m29 29 12 12M8 18h6l3-8 5 15 4-8h2"/>
+    </g>
+    <text class="label" x="588" y="80">规则初判与逐项复测</text>
+    <text x="588" y="110">可选 AI 辅助分析</text>
+    <path class="arrow" d="M700 68H792m-9-8 9 8-9 8"/>
+    <text class="flow" x="746" y="54">单向推送</text>
+    <g class="icon" transform="translate(891 12)">
+      <rect width="26" height="42" rx="4"/><path d="M9 5h8M5 13h16M5 19h16M5 25h10m-5 12h6"/>
+    </g>
+    <text class="label" x="904" y="80">钉钉告警群</text>
+    <text x="904" y="110">同一编号关联分析和结果</text>
+  </g>
+  <g transform="translate(12 300)" color="#964712">
+    <rect width="1016" height="136" rx="9" fill="#fff8f0"/>
+    <rect width="164" height="136" rx="9" fill="#fcead9"/>
+    <text class="head" x="82" y="62">受控变更</text>
+    <text x="82" y="91">另行启用</text>
+    <g class="icon" transform="translate(252 13)">
+      <circle cx="17" cy="11" r="9"/><path d="M1 39v-6c0-12 17-11 23-8m2 6 6 6 13-16"/>
+    </g>
+    <text class="label" x="275" y="80">企业机器人单聊</text>
+    <text x="275" y="110">核验企业、人员与账号</text>
+    <path class="arrow" d="M380 68H472m-9-8 9 8-9 8"/>
+    <text class="flow" x="426" y="54">申请预案</text>
+    <g class="icon" transform="translate(571 13)">
+      <path d="M17 0 33 7v12c0 9-6 16-16 23C7 35 1 28 1 19V7Z"/>
+      <path d="m9 19 6 6 11-13"/>
+    </g>
+    <text class="label" x="588" y="80">审批与预算检查</text>
+    <text x="588" y="110">运维先审，按需加审</text>
+    <path class="arrow" d="M700 68H792m-9-8 9 8-9 8"/>
+    <text class="flow" x="746" y="54">再次校验</text>
+    <g class="icon" transform="translate(881 14)">
+      <circle cx="6" cy="19" r="5"/><circle cx="39" cy="6" r="5"/><circle cx="39" cy="32" r="5"/>
+      <path d="M11 19h11V6h12m-12 13v13h12"/>
+    </g>
+    <text class="label" x="904" y="80">受控执行器</text>
+    <text x="904" y="110">编排桥或七牛单文件刷新</text>
+  </g>
+</svg>

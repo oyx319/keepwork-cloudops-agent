@@ -1,6 +1,8 @@
 # 接入范围与数据契约
 
-按账号配置数据源，账号别名和环境必须独立核实。示例中的 prod 和地域仅为占位，雄一、雄二不能直接推断为不同环境。一个账号跨地域或环境时应分开配置资源源，并避免将同一份账单重复统计。
+下文介绍[独立服务](architecture.md#受控变更与预算审批)的数据源。PC 后台的采集范围见[四个只读账号](pc-console.md#四个只读账号)。
+
+`cloud-a`、`cloud-b` 和 `prod` 均为示例值。请替换为已核实的账号标识与环境，不能根据账号别名推断生产归属。同一账号跨多个地域或环境时，应分别配置资源采集范围，避免重复统计同一份账单。
 
 | 来源 | 实现 | 待联调或局限 |
 | --- | --- | --- |
@@ -9,7 +11,7 @@
 | 七牛云 | 余额、当月概览、前一日 CDN 流量与 HTTP 文件检测 | billing-api 金额按项目资料中的一亿分之一元换算。上线前对照控制台。流量原始结果保存在本地采样摘要 |
 | Keep 与现有执行器 | 读取配置端点的事件，匹配原审批记录。可显式允许提交已核实的诊断任务 | 需验证部署版本、事件字段映射、工作流及原审批角色 |
 | Prometheus | 瞬时阈值查询、14 天范围查询，覆盖容器、数据库等 | 查询须限定资源并返回单一序列，利用率以 0 至 100 计 |
-| [生产告警监听](production-alerts.md) | 独立读取 Alertmanager v2、Keep 分页告警和已有执行器结果，结合两套 Prometheus 与 HolmesGPT 复核 | 需要核对生产范围、可选的资产映射和群机器人关键词，默认不发消息 |
+| [生产告警监听](production-alerts.md) | 独立读取 Alertmanager v2、Keep 分页告警和已有执行器结果，使用 Prometheus 复测，按需接入 HolmesGPT 辅助归因 | 需要核对生产范围、可选的资产映射和群机器人关键词，默认不发消息 |
 | 安全和生命周期 | 按账号导入已授权审计摘要、安全事件和资产清单 | 不直接扫描 IAM、漏洞或域名注册商，缺少来源须配置上游导出 |
 
 余额和消费均转换为整数分。仅比较相邻月度的最近快照，未结算月份的差异需要人工核对。账单费用阈值与变更新增预算分别管理。不要横向累加不同厂商的原价、应付和现金支出并当作最终财务结算。
@@ -31,7 +33,7 @@ Keep 读取列表或带 items 的对象，按 ids 过滤，每项含 id 和 stat
 
 ```json
 {
-  "account":"xiong1","env":"prod","at":0,
+  "account":"cloud-a","env":"prod","at":0,
   "data":{
     "assets":[{"resource":"domain-A","expires":"2030-02-01"},{"resource":"tls-B","expires":"2030-01-20"}],
     "audit_events":[{"resource":"identity-A","kind":"login","failures":6,"unrecognized_location":true},{"resource":"identity-B","kind":"privilege","admin_grant":true,"approved":false}],
@@ -56,7 +58,7 @@ Keep 读取列表或带 items 的对象，按 ids 过滤，每项含 id 和 stat
 ```json
 {
   "bridge":{"url":"https://bridge.example.invalid","token":"BRIDGE_TOKEN","enqueue_verified":false},
-  "allow":{"case-id":{"account":"xiong2","env":"prod","rule":"keep","route":"bridge","once_fen":0,"monthly_fen":0,"target":{"incident_id":"case-id","runbook_id":"reviewed-restart","namespace":"example","resource":"deployment","service":"sample"}}}
+  "allow":{"case-id":{"account":"cloud-b","env":"prod","rule":"keep","route":"bridge","once_fen":0,"monthly_fen":0,"target":{"incident_id":"case-id","runbook_id":"reviewed-restart","namespace":"example","resource":"deployment","service":"sample"}}}
 }
 ```
 

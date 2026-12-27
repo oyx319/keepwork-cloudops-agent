@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1340" viewBox="0 0 1800 1340" role="img" aria-labelledby="title desc">
+<title id="title">KeepWork 多云运营智能体部署与数据流</title><desc id="desc">本机多云后台、生产告警监听器和可选的审批服务独立运行。群消息与模型输出没有变更执行权限。</desc>
+<style>text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Source Han Sans SC",sans-serif} path,rect{stroke-linejoin:round;stroke-linecap:round}</style><defs>
+<marker id="head0" orient="auto-start-reverse" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" refX="13" refY="7"><path d="M3 1L13 7 3 13" fill="none" stroke="#115bb1" stroke-width="2.1"/></marker>
+<marker id="head1" orient="auto-start-reverse" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" refX="13" refY="7"><path d="M3 1L13 7 3 13" fill="none" stroke="#006d67" stroke-width="2.1"/></marker>
+<marker id="head2" orient="auto-start-reverse" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" refX="13" refY="7"><path d="M3 1L13 7 3 13" fill="none" stroke="#984814" stroke-width="2.1"/></marker>
+<marker id="head3" orient="auto-start-reverse" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" refX="13" refY="7"><path d="M3 1L13 7 3 13" fill="none" stroke="#455f6f" stroke-width="2.1"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="1340" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<path d="M54 34V75M55 58L85 34M66 50L91 75" fill="none" stroke="#0B5066" stroke-width="8"/><circle cx="96" cy="36" r="7" fill="#008278"/>
+<text x="122" y="69" font-size="40" font-weight="700" text-anchor="start" fill="#122f41">KeepWork CloudOps</text>
+<text x="584" y="69" font-size="37" font-weight="700" text-anchor="start" fill="#122f41">部署与数据流</text>
+<text x="51" y="122" font-size="21" font-weight="400" text-anchor="start" fill="#455f6f">箭头按数据或指令的传递方向绘制。三条路径分别保存状态。群消息没有操作入口。</text>
+<path d="M1305 55H1385" fill="none" stroke="#455f6f" stroke-width="2.15" marker-end="url(#head3)"/>
+<text x="1402" y="62" font-size="19" font-weight="500" text-anchor="start" fill="#455f6f">主流程</text>
+<path d="M1514 55H1594" stroke-dasharray="7 7" fill="none" stroke="#455f6f" stroke-width="2.15" marker-end="url(#head3)"/>
+<text x="1611" y="62" font-size="19" font-weight="500" text-anchor="start" fill="#455f6f">可选交互</text>
+<text x="1747" y="121" font-size="19" font-weight="500" text-anchor="end" fill="#455f6f">参考架构 · 各路径独立启用</text>
+<g transform="translate(52 170)">
+<rect x="0" y="0" width="540" height="1046" rx="17" fill="#fbfdfe" stroke="#cedbe1" stroke-width="1.5"/>
+<rect x="0" y="0" width="540" height="9" rx="4" fill="#115bb1" stroke="none" stroke-width="1.5"/>
+<text x="25" y="54" font-size="27" font-weight="700" text-anchor="start" fill="#122f41" data-width="328">A   本机多云运营</text>
+<rect x="361" y="26" width="155" height="36" rx="18" fill="#e9f3ff" stroke="none" stroke-width="1.5"/>
+<text x="438.5" y="50" font-size="17.5" font-weight="700" text-anchor="middle" fill="#115bb1" data-width="141">双容器隔离</text>
+<text x="25" y="87" font-size="18" font-weight="400" text-anchor="start" fill="#455f6f" data-width="500">Docker Compose  ·  后台与采集器使用不同密钥卷</text>
+<rect x="24" y="115" width="492" height="93" rx="11" fill="#ffffff" stroke="#adcdf2" stroke-width="1.35"/>
+<g transform="translate(40 129) scale(0.875)" fill="none" stroke="#115bb1" stroke-width="1.9" stroke-linecap="round"><path d="M9 25a6 6 0 0 1-2-11.7A9 9 0 0 1 24.6 12 6.5 6.5 0 0 1 24 25H9Z"/><path d="M12 18h8m-4-4v8"/></g>
+<text x="77" y="151" font-size="21" font-weight="700" text-anchor="start" fill="#122f41" data-width="429">四个独立云账号</text>
+<text x="40" y="181" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">腾讯云双账号、火山引擎、七牛云</text>
+<path d="M164 213V260" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<text x="182" y="242" font-size="17" font-weight="500" text-anchor="start" fill="#115bb1">只读 API 返回数据</text>
+<rect x="24" y="266" width="270" height="113" rx="11" fill="#e9f3ff" stroke="#115bb1" stroke-width="1.7"/>
+<g transform="translate(40 280) scale(0.875)" fill="none" stroke="#115bb1" stroke-width="1.9" stroke-linecap="round"><rect x="4" y="4" width="24" height="10" rx="2"/><rect x="4" y="18" width="24" height="10" rx="2"/><path d="M9 9h1m5 0h8M9 23h1m5 0h8"/></g>
+<text x="77" y="302" font-size="21" font-weight="700" text-anchor="start" fill="#115bb1" data-width="207">只读采集器</text>
+<text x="40" y="332" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="244">账号校验与分区查询</text>
+<text x="40" y="358" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="244">资产清单、账单、续费</text>
+<rect x="346" y="266" width="170" height="113" rx="11" fill="#ffffff" stroke="#adcdf2" stroke-width="1.35"/>
+<text x="362" y="302" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="144">采集数据卷</text>
+<text x="362" y="332" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="144">云凭据密文</text>
+<text x="362" y="358" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="144">账单与快照</text>
+<path d="M300 322H340"  marker-start="url(#head0)" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<path d="M164 384V448"  marker-start="url(#head0)" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<text x="182" y="421" font-size="17" font-weight="500" text-anchor="start" fill="#115bb1">共享 Unix 套接字</text>
+<rect x="24" y="454" width="270" height="118" rx="11" fill="#e9f3ff" stroke="#115bb1" stroke-width="1.7"/>
+<g transform="translate(40 468) scale(0.875)" fill="none" stroke="#115bb1" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="4" width="26" height="19" rx="2"/><path d="M10 28h12m-6-5v5M8 18v-4m5 4V9m5 9v-6m5 6V8"/></g>
+<text x="77" y="490" font-size="21" font-weight="700" text-anchor="start" fill="#115bb1" data-width="207">控制台容器</text>
+<text x="40" y="520" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="244">按请求核验角色和范围</text>
+<text x="40" y="546" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="244">风险与预算展示、复核</text>
+<rect x="346" y="454" width="170" height="118" rx="11" fill="#ffffff" stroke="#adcdf2" stroke-width="1.35"/>
+<text x="362" y="490" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="144">后台数据卷</text>
+<text x="362" y="520" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="144">账号与复核记录</text>
+<text x="362" y="546" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="144">模型、钉钉密文</text>
+<path d="M300 512H340"  marker-start="url(#head0)" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<path d="M100 578V646"  marker-start="url(#head0)" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<text x="113" y="619" font-size="17" font-weight="500" text-anchor="start" fill="#115bb1">本机回环</text>
+<path d="M255 578V603H403V646" stroke-dasharray="7 7" marker-start="url(#head0)" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<text x="297" y="627" font-size="17" font-weight="500" text-anchor="start" fill="#115bb1">预览后调用</text>
+<rect x="24" y="652" width="232" height="113" rx="11" fill="#ffffff" stroke="#adcdf2" stroke-width="1.35"/>
+<g transform="translate(40 666) scale(0.875)" fill="none" stroke="#115bb1" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="10" r="6"/><path d="M2 27v-2a7 7 0 0 1 7-7h5c2 0 3 .2 4 1m1 4 3 3 7-8"/></g>
+<text x="77" y="688" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">浏览器后台</text>
+<text x="40" y="718" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">六大运营模块</text>
+<text x="40" y="744" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">按角色、账号和模块筛选</text>
+<rect x="284" y="652" width="232" height="113" rx="11" fill="#ffffff" stroke="#adcdf2" stroke-width="1.35"/>
+<g transform="translate(300 666) scale(0.875)" fill="none" stroke="#115bb1" stroke-width="1.9" stroke-linecap="round"><circle cx="14" cy="14" r="10"/><path d="m21 21 7 7M7 15h4l2-5 3 8 3-5h2"/></g>
+<text x="337" y="688" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">外部大模型</text>
+<text x="300" y="718" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">只接收限定统计</text>
+<text x="300" y="744" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">失败时用规则建议</text>
+<path d="M139 770V824" stroke-dasharray="7 7" fill="none" stroke="#115bb1" stroke-width="2.15" marker-end="url(#head0)"/>
+<text x="155" y="803" font-size="17" font-weight="500" text-anchor="start" fill="#115bb1">回放通过，授权人员确认</text>
+<rect x="24" y="830" width="492" height="95" rx="11" fill="#ffffff" stroke="#adcdf2" stroke-width="1.35"/>
+<g transform="translate(40 844) scale(0.875)" fill="none" stroke="#115bb1" stroke-width="1.9" stroke-linecap="round"><path d="M16 8C12 5 7 4 3 5v21c4-1 9 0 13 3 4-3 9-4 13-3V5c-4-1-9 0-13 3Zm0 0v21M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1"/></g>
+<text x="77" y="866" font-size="21" font-weight="700" text-anchor="start" fill="#122f41" data-width="429">宿主机知识交接工具</text>
+<text x="40" y="896" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">写入个人第二大脑的指定区域，回传版本回执。</text>
+<path d="M25 951H515" stroke="#adcdf2" stroke-width="1.5"/>
+<text x="25" y="984" font-size="19" font-weight="700" text-anchor="start" fill="#115bb1">数据边界</text>
+<text x="25" y="1014" font-size="17.8" font-weight="400" text-anchor="start" fill="#122f41" data-width="498">采集器不开放公网端口。本机复核只登记处理进度。</text>
+</g>
+<g transform="translate(630 170)">
+<rect x="0" y="0" width="540" height="1046" rx="17" fill="#fbfdfe" stroke="#cedbe1" stroke-width="1.5"/>
+<rect x="0" y="0" width="540" height="9" rx="4" fill="#006d67" stroke="none" stroke-width="1.5"/>
+<text x="25" y="54" font-size="27" font-weight="700" text-anchor="start" fill="#122f41" data-width="328">B   生产告警监听</text>
+<rect x="361" y="26" width="155" height="36" rx="18" fill="#e2f5f0" stroke="none" stroke-width="1.5"/>
+<text x="438.5" y="50" font-size="17.5" font-weight="700" text-anchor="middle" fill="#006d67" data-width="141">只读监听</text>
+<text x="25" y="87" font-size="18" font-weight="400" text-anchor="start" fill="#455f6f" data-width="500">Kubernetes  ·  单独部署，无需 PC 在线</text>
+<rect x="24" y="115" width="232" height="93" rx="11" fill="#ffffff" stroke="#9bcec5" stroke-width="1.35"/>
+<g transform="translate(40 129) scale(0.875)" fill="none" stroke="#006d67" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="4" width="26" height="24" rx="3"/><path d="M5 17h5l3-8 5 14 3-8 2 2h4"/></g>
+<text x="77" y="151" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">Alertmanager v2</text>
+<text x="40" y="181" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">有效告警快照</text>
+<rect x="284" y="115" width="232" height="93" rx="11" fill="#ffffff" stroke="#9bcec5" stroke-width="1.35"/>
+<g transform="translate(300 129) scale(0.875)" fill="none" stroke="#006d67" stroke-width="1.9" stroke-linecap="round"><path d="M4 24h24M7 20v-4m6 4V8m6 12v-7m6 7V4"/></g>
+<text x="337" y="151" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">Keep</text>
+<text x="300" y="181" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">生产范围内的告警</text>
+<path d="M140 213V233H270V260" fill="none" stroke="#006d67" stroke-width="2.15" marker-end="url(#head1)"/>
+<path d="M400 213V233H270" stroke="#006d67" stroke-width="2.15" fill="none"/>
+<rect x="24" y="266" width="492" height="113" rx="11" fill="#e2f5f0" stroke="#006d67" stroke-width="1.7"/>
+<g transform="translate(40 280) scale(0.875)" fill="none" stroke="#006d67" stroke-width="1.9" stroke-linecap="round"><path d="M5 8h22M5 16h22M5 24h22"/><path d="M12 5v6m10 2v6M9 21v6" stroke-width="4"/></g>
+<text x="77" y="302" font-size="21" font-weight="700" text-anchor="start" fill="#006d67" data-width="429">告警监听器  cloudops.alerts</text>
+<text x="40" y="332" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">默认每 30 秒读取，按来源建立静默基线</text>
+<text x="40" y="358" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">按目标归并，保留每个副本的独立编号</text>
+<path d="M156 385V448" fill="none" stroke="#006d67" stroke-width="2.15" marker-end="url(#head1)"/>
+<text x="172" y="422" font-size="17" font-weight="500" text-anchor="start" fill="#006d67">复测与收集证据</text>
+<rect x="24" y="454" width="264" height="118" rx="11" fill="#e2f5f0" stroke="#006d67" stroke-width="1.7"/>
+<g transform="translate(40 468) scale(0.875)" fill="none" stroke="#006d67" stroke-width="1.9" stroke-linecap="round"><circle cx="14" cy="14" r="10"/><path d="m21 21 7 7M7 15h4l2-5 3 8 3-5h2"/></g>
+<text x="77" y="490" font-size="21" font-weight="700" text-anchor="start" fill="#006d67" data-width="201">复测与规则判断</text>
+<text x="40" y="520" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="238">Prometheus 指标</text>
+<text x="40" y="546" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="238">只读查询已有任务</text>
+<rect x="344" y="454" width="172" height="118" rx="11" fill="#ffffff" stroke="#9bcec5" stroke-width="1.35"/>
+<text x="360" y="490" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="146">HolmesGPT</text>
+<text x="360" y="520" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="146">受限证据与假设</text>
+<text x="360" y="546" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="146">不可用则回退</text>
+<path d="M294 513H338" stroke-dasharray="7 7" marker-start="url(#head1)" fill="none" stroke="#006d67" stroke-width="2.15" marker-end="url(#head1)"/>
+<path d="M155 578V646" fill="none" stroke="#006d67" stroke-width="2.15" marker-end="url(#head1)"/>
+<text x="170" y="619" font-size="17" font-weight="500" text-anchor="start" fill="#006d67">初判、跟踪、确认恢复</text>
+<rect x="24" y="652" width="492" height="113" rx="11" fill="#ffffff" stroke="#9bcec5" stroke-width="1.35"/>
+<g transform="translate(40 666) scale(0.875)" fill="none" stroke="#006d67" stroke-width="1.9" stroke-linecap="round"><ellipse cx="16" cy="7" rx="11" ry="4"/><path d="M5 7v18a11 4 0 0 0 22 0V7M5 16a11 4 0 0 0 22 0"/></g>
+<text x="77" y="688" font-size="21" font-weight="700" text-anchor="start" fill="#122f41" data-width="429">SQLite 事件与待发消息</text>
+<text x="40" y="718" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">持久卷保存基线、事件编号、复测样本和回执</text>
+<text x="40" y="744" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">消息按编号与类型去重，发送状态未知时人工核查</text>
+<path d="M155 770V824" fill="none" stroke="#006d67" stroke-width="2.15" marker-end="url(#head1)"/>
+<text x="171" y="803" font-size="17" font-weight="500" text-anchor="start" fill="#006d67">单向 Webhook 报告</text>
+<rect x="24" y="830" width="492" height="95" rx="11" fill="#ffffff" stroke="#9bcec5" stroke-width="1.35"/>
+<g transform="translate(40 844) scale(0.875)" fill="none" stroke="#006d67" stroke-width="1.9" stroke-linecap="round"><rect x="7" y="2" width="18" height="28" rx="3"/><path d="M13 5h6m-5 21h4m-7-15h10m-10 4h10m-10 4h6"/></g>
+<text x="77" y="866" font-size="21" font-weight="700" text-anchor="start" fill="#122f41" data-width="429">钉钉生产告警群</text>
+<text x="40" y="896" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">同一编号关联分析、跟踪、执行反馈和恢复报告。</text>
+<path d="M25 951H515" stroke="#9bcec5" stroke-width="1.5"/>
+<text x="25" y="984" font-size="19" font-weight="700" text-anchor="start" fill="#006d67">操作边界</text>
+<text x="25" y="1014" font-size="17.8" font-weight="400" text-anchor="start" fill="#122f41" data-width="498">没有群命令入口。告警监听器不提交变更或修改路由。</text>
+</g>
+<g transform="translate(1208 170)">
+<rect x="0" y="0" width="540" height="1046" rx="17" fill="#fbfdfe" stroke="#cedbe1" stroke-width="1.5"/>
+<rect x="0" y="0" width="540" height="9" rx="4" fill="#984814" stroke="none" stroke-width="1.5"/>
+<text x="25" y="54" font-size="27" font-weight="700" text-anchor="start" fill="#122f41" data-width="328">C   受控变更与核验</text>
+<rect x="361" y="26" width="155" height="36" rx="18" fill="#fdf0e4" stroke="none" stroke-width="1.5"/>
+<text x="438.5" y="50" font-size="17.5" font-weight="700" text-anchor="middle" fill="#984814" data-width="141">另行配置启用</text>
+<text x="25" y="87" font-size="18" font-weight="400" text-anchor="start" fill="#455f6f" data-width="500">独立智能体服务  ·  生产变更仍按既有审批流程</text>
+<rect x="24" y="115" width="232" height="93" rx="11" fill="#ffffff" stroke="#e4bc98" stroke-width="1.35"/>
+<g transform="translate(40 129) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><path d="m12 12 5-5a6 6 0 0 1 9 9l-4 4m-2 0-5 5a6 6 0 0 1-9-9l4-4m1 9L21 11"/></g>
+<text x="77" y="151" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">数据源适配器</text>
+<text x="40" y="181" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">按账号采集观测</text>
+<rect x="284" y="115" width="232" height="93" rx="11" fill="#ffffff" stroke="#e4bc98" stroke-width="1.35"/>
+<g transform="translate(300 129) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="10" r="6"/><path d="M2 27v-2a7 7 0 0 1 7-7h5c2 0 3 .2 4 1m1 4 3 3 7-8"/></g>
+<text x="337" y="151" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">企业应用单聊</text>
+<text x="300" y="181" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">Stream 身份与角色</text>
+<path d="M140 213V260" fill="none" stroke="#984814" stroke-width="2.15" marker-end="url(#head2)"/>
+<path d="M400 213V260"  marker-start="url(#head2)" fill="none" stroke="#984814" stroke-width="2.15" marker-end="url(#head2)"/>
+<rect x="24" y="266" width="492" height="113" rx="11" fill="#fdf0e4" stroke="#984814" stroke-width="1.7"/>
+<g transform="translate(40 280) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><ellipse cx="16" cy="7" rx="11" ry="4"/><path d="M5 7v18a11 4 0 0 0 22 0V7M5 16a11 4 0 0 0 22 0"/></g>
+<text x="77" y="302" font-size="21" font-weight="700" text-anchor="start" fill="#984814" data-width="429">规则引擎与 SQLite 事件库</text>
+<text x="40" y="332" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">按账号、环境、资源、规则归并未关闭事件</text>
+<text x="40" y="358" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">可选模型参考技能片段，只提供诊断建议</text>
+<path d="M265 385V448" fill="none" stroke="#984814" stroke-width="2.15" marker-end="url(#head2)"/>
+<text x="279" y="422" font-size="17" font-weight="500" text-anchor="start" fill="#984814">成员申请匹配的预案</text>
+<rect x="24" y="454" width="492" height="118" rx="11" fill="#fdf0e4" stroke="#984814" stroke-width="1.7"/>
+<g transform="translate(40 468) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><rect x="5" y="3" width="22" height="26" rx="2"/><path d="M10 9h12M10 15h1m5 0h1m5 0h1M10 20h1m5 0h1m5 0h1m-1 5h1M10 25h7"/></g>
+<text x="77" y="490" font-size="21" font-weight="700" text-anchor="start" fill="#984814" data-width="429">审批工作流与预算预留</text>
+<text x="40" y="520" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">运维先审，核对账号单笔、账号月度和公司月度限额</text>
+<text x="40" y="546" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">需要加审时，由另一名财务人员或管理员决定</text>
+<path d="M139 578V646" fill="none" stroke="#984814" stroke-width="2.15" marker-end="url(#head2)"/>
+<path d="M400 578V646" fill="none" stroke="#984814" stroke-width="2.15" marker-end="url(#head2)"/>
+<text x="154" y="615" font-size="17" font-weight="500" text-anchor="start" fill="#984814">写前复核，按预案选择一路</text>
+<rect x="24" y="652" width="232" height="113" rx="11" fill="#ffffff" stroke="#e4bc98" stroke-width="1.35"/>
+<g transform="translate(40 666) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><circle cx="6" cy="16" r="3"/><circle cx="26" cy="7" r="3"/><circle cx="26" cy="25" r="3"/><path d="M9 16h6m0 0V9a2 2 0 0 1 2-2h6m-8 9v7a2 2 0 0 0 2 2h6"/></g>
+<text x="77" y="688" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">既有编排桥</text>
+<text x="40" y="718" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">关联待审批任务</text>
+<text x="40" y="744" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">原系统最终授权</text>
+<rect x="284" y="652" width="232" height="113" rx="11" fill="#ffffff" stroke="#e4bc98" stroke-width="1.35"/>
+<g transform="translate(300 666) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><path d="M26 10a11 11 0 1 0 .4 11M26 3v8h-8M12 16l3 3 6-7"/></g>
+<text x="337" y="688" font-size="19.5" font-weight="700" text-anchor="start" fill="#122f41" data-width="169">七牛指定文件</text>
+<text x="300" y="718" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">复核源站与地址</text>
+<text x="300" y="744" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="206">独立凭据限定刷新</text>
+<path d="M140 770V791H270V824" fill="none" stroke="#984814" stroke-width="2.15" marker-end="url(#head2)"/>
+<path d="M400 770V791H270" stroke="#984814" stroke-width="2.15" fill="none"/>
+<rect x="24" y="830" width="492" height="95" rx="11" fill="#ffffff" stroke="#e4bc98" stroke-width="1.35"/>
+<g transform="translate(40 844) scale(0.875)" fill="none" stroke="#984814" stroke-width="1.9" stroke-linecap="round"><path d="M16 2 5 7v9c0 7 5 11 11 14 6-3 11-7 11-14V7z"/><path d="m10 16 4 4 8-9"/></g>
+<text x="77" y="866" font-size="21" font-weight="700" text-anchor="start" fill="#122f41" data-width="429">复测、人工核验与审计</text>
+<text x="40" y="896" font-size="17.7" font-weight="400" text-anchor="start" fill="#455f6f" data-width="466">结果未知时保留额度，复测恢复后凭证据确认。</text>
+<path d="M25 951H515" stroke="#e4bc98" stroke-width="1.5"/>
+<text x="25" y="984" font-size="19" font-weight="700" text-anchor="start" fill="#984814">授权边界</text>
+<text x="25" y="1014" font-size="17.8" font-weight="400" text-anchor="start" fill="#122f41" data-width="498">无通用执行命令。技能变更不能调整审批与预算策略。</text>
+</g>
+<rect x="52" y="1242" width="1696" height="66" rx="12" fill="#102f43" stroke="none" stroke-width="1.5"/>
+<text x="77" y="1284" font-size="21" font-weight="700" text-anchor="start" fill="#a7e6df">使用边界</text>
+<text x="207" y="1284" font-size="20" font-weight="400" text-anchor="start" fill="#ffffff">本机复核、告警通知和生产审批相互独立。启用后台不会启动生产监听器，模型输出不会直接触发云资源写入。</text>
+</svg>
