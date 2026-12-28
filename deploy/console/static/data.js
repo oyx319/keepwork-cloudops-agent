@@ -1,7 +1,7 @@
 export const accountKeys = ["xiong1", "xiong2", "volc", "qiniu"];
 export const clouds = [
   {
-    label: "腾讯云 · 雄一",
+    label: "腾讯云 · 账号 A",
     color: "#3567fa",
     count: 58,
     bill: 12580,
@@ -11,7 +11,7 @@ export const clouds = [
     services: 32,
   },
   {
-    label: "腾讯云 · 雄二",
+    label: "腾讯云 · 账号 B",
     color: "#8b67f8",
     count: 36,
     bill: 8620,

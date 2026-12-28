@@ -70,7 +70,19 @@ def permission(method, path):
     return None
 
 
+def server_host():
+    host = os.getenv("CLOUDOPS_CONSOLE_HOST")
+    if host is not None and (
+        len(host) > 253
+        or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
+    ):
+        raise ValueError("CLOUDOPS_CONSOLE_HOST requires one lowercase DNS name")
+    return host
+
+
 def cookie(request):
+    if getattr(request.app.state, "console_host", None):
+        return "__Host-cloudops"
     return "kw_cloudops_" + str(request.url.port or 80)
 
 
@@ -90,6 +102,18 @@ async def check(request, call_next):
     path = request.scope["path"]
     method = request.method
     headers = request.headers
+    host = getattr(request.app.state, "console_host", None)
+    if host:
+        if request.scope["scheme"] != "https" or headers.getlist("host") != [host]:
+            return refuse(403)
+        if path == "/local-probe.js" or path.startswith("/console/drill/"):
+            return refuse(403)
+        if (
+            path.startswith("/ui/")
+            and path not in {"/ui/logo.svg", "/ui/login.js", "/ui/style.css", "/ui/access.css"}
+            and not await asyncio.to_thread(signed_in, request)
+        ):
+            return refuse(401)
     if method == "GET" and path == "/healthz":
         result = await call_next(request)
         return JSONResponse(
@@ -177,6 +201,7 @@ def attach(app):
             "user": user,
             "initialized": bool(user) or identity.initialized(app.state.store),
             "desktop": os.getenv("CLOUDOPS_PC_DESKTOP") == "1",
+            **({"server": True} if getattr(app.state, "console_host", None) else {}),
         }
 
     @app.post("/auth/activate")

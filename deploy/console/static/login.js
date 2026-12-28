@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const form = $("login");
 let first = false,
+  server = false,
   activating = false,
   busy = false;
 function mode(value) {
@@ -11,12 +12,14 @@ function mode(value) {
       ? "激活账号"
       : "登录运营后台";
   $("hint").textContent = first
-    ? "通过本机 Docker 验证身份，再设置登录密码。"
+    ? server
+      ? "请通过受信任的运维终端获取一次性激活码，20 分钟内有效。"
+      : "通过本机 Docker 验证身份，再设置登录密码。"
     : value
       ? "使用管理员签发的激活码设置你的密码。"
       : "使用你的 CloudOps 账号继续。";
   $("ticket").hidden = $("confirm").hidden = !value;
-  $("bootstrap").hidden = !first;
+  $("bootstrap").hidden = !first || server;
   $("switch").hidden = first;
   $("switch").textContent = value
     ? "返回密码登录"
@@ -87,7 +90,7 @@ form.onsubmit = async (event) => {
     $("error").textContent =
       typeof message === "string" ? message : "登录未完成，请检查信息后重试。";
   } catch {
-    $("error").textContent = "本机服务暂时不可用，请稍后重试。";
+    $("error").textContent = "登录服务暂时不可用，请稍后重试。";
   } finally {
     busy = $("enter").disabled = false;
     $("secret").value = $("again").value = "";
@@ -105,6 +108,7 @@ try {
   if (state.user) location.reload();
   else {
     first = !state.initialized;
+    server = !!state.server;
     if (first) {
       $("command").textContent = state.desktop
         ? "docker --context desktop-linux exec keepwork-cloudops-pc-cloudops-1 python -m pc.access setup"
@@ -115,6 +119,6 @@ try {
     mode(first);
   }
 } catch {
-  $("hint").textContent = "无法连接认证服务，请检查本机容器。";
+  $("hint").textContent = "无法连接认证服务，请稍后重试。";
   $("retry").hidden = false;
 }

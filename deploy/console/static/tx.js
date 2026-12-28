@@ -12,7 +12,7 @@ const actualState = (a) =>
     : a.evidence === "续费清单"
       ? "仅续费登记"
       : "未核实";
-const names = ["雄一", "雄二", "火山引擎", "七牛云"];
+const names = ["腾讯云 A", "腾讯云 B", "火山引擎", "七牛云"];
 const labels = ["未触发", "关注", "需复核", "高风险"];
 const hues = ["gray", "blue", "orange", "red"];
 const status = {

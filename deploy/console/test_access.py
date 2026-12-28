@@ -121,6 +121,41 @@ async def edit(c, op, name, **kwargs):
     return await c.post("/auth/users/" + op, json=payload)
 
 
+def test_tls_console_boundaries(app, monkeypatch):
+    for invalid in ("", "localhost", "127.0.0.1", "*.example.org", "a.test:443", "https://a.test"):
+        monkeypatch.setenv("CLOUDOPS_CONSOLE_HOST", invalid)
+        with pytest.raises(ValueError):
+            access.server_host()
+    monkeypatch.setenv("CLOUDOPS_CONSOLE_HOST", "console.example.org")
+    app.state.console_host = access.server_host()
+    url = "https://console.example.org"
+
+    async def test():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=url,
+            headers={"X-CloudOps": "local", "Origin": url},
+        ) as c:
+            assert (await c.get("/auth/session")).json()["server"]
+            assert (await c.get("/ui/app.js")).status_code == 401
+            assert (await c.get("/auth/session", headers={"Host": "other.test"})).status_code == 403
+            r = await c.get("http://console.example.org/", headers={"X-Forwarded-Proto": "https"})
+            assert r.status_code == 403
+            bad = await c.post("/auth/activate", json={}, headers={"Origin": "https://other.test"})
+            assert bad.status_code == 403
+            await setup_admin(app, c)
+            assert any(
+                k.name == "__Host-cloudops" and k.secure and not k.domain_specified
+                for k in c.cookies.jar
+            )
+            assert (await c.get("/ui/app.js")).is_success
+            assert (await c.post("/console/drill/start", json={})).status_code == 403
+            assert (await c.post("/auth/logout", json={})).status_code == 200
+            assert (await c.get("/ui/app.js")).status_code == 401
+
+    asyncio.run(test())
+
+
 def test_auth_required_same_origin_and_unknown_operations_denied(app):
     async def test():
         async with browser(app) as c:

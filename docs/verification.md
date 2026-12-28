@@ -23,6 +23,12 @@ Actions 另行构建并断网验证[生产告警镜像](production-alerts.md)。
 
 检查脚本只启动临时后台和采集器。它们在不发布端口的 Docker 内部网络中使用临时文件系统，通过专用套接字卷通信。脚本使用临时账号验证首次激活、登录、退出、旧会话失效及三类凭据接口的管理员权限。另以单账号授权核对模块隔离、财务访问上限、公司预算隐藏和保存授权后旧会话失效。脚本同时验证采集端无身份、模型未启用、外部来源请求被拒绝、模拟回执与重复消息处理、技能回放和空账号状态。应用配置与健康检查的细节见[本机管理后台](pc-console.md)。
 
+## HTTPS 后台镜像
+
+Actions 单独构建 [HTTPS 后台镜像](../deploy/console.Dockerfile)，在禁网、只读根文件系统和临时数据卷内运行[登录与隔离检查](../deploy/verify_console.py)。检查镜像不含监听器、未启用后台事件任务、首次激活可用、受保护脚本要求登录、演练不可用、退出后会话失效。此项使用进程内测试客户端，真实域名、证书、网络策略与源站双向 TLS 需按[现场验收步骤](production-console.md#验收与回退)另行验证。
+
+工作流不使用集群凭据，不应用生产清单，不把后台专用镜像混入桌面候选包。下列候选包恢复步骤只适用于原有交付物。
+
 ## 候选版本
 
 当前工作流是 [CloudOps release](../.github/workflows/release.yml)，可在 [GitHub Actions](https://github.com/oyx319/keepwork-cloudops-agent/actions/workflows/release.yml) 查看。`deploy/verify.workflow.yml.example` 是同内容的恢复副本，测试会检查两者一致。

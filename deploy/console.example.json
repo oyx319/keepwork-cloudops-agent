@@ -1,0 +1,10 @@
+{
+  "host": "console.example.invalid",
+  "namespace": "ops-ui-example",
+  "image": "ops-ui:example-v1",
+  "gateway": "192.0.2.10",
+  "node": "192.0.2.20",
+  "node_port": 30443,
+  "dns": "192.0.2.53",
+  "storage_class": "example-storage"
+}

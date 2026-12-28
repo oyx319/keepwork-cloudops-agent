@@ -1,5 +1,7 @@
 # 生产告警监听与钉钉报告
 
+如果只需部署可视化后台，请使用[HTTPS 后台部署手册](production-console.md)。后台不依赖本页的工作负载或通知凭据。
+
 [整体架构](architecture.md) · [告警状态与模拟案例](architecture.md#生产告警的生命周期) · [独立审批服务](operations.md)
 
 `python -m cloudops.alerts` 在监控内网独立运行，默认每 30 秒检查一次。它不接收群指令，不修改 Alertmanager 路由、Keep 状态或云资源。遇到需要重启、扩缩容、删除、切流或产生费用的操作，值班人员沿用原审批入口。PC 后台、云采集器和企业机器人单聊的权限保持不变。

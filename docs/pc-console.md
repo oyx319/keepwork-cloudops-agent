@@ -1,5 +1,7 @@
 # 本机运营控制台
 
+本页只适用于 PC。需要多人通过域名访问时，请按[HTTPS 后台部署手册](production-console.md)使用专用镜像和独立卷。请勿把桌面端口直接发布到公网。
+
 [架构图与数据流](architecture.md#本机多云运营) · [登录与授权](console-access.md) · [凭据保护](credential-storage.md)
 
 ## 启动与隔离

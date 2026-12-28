@@ -1,0 +1,11 @@
+{
+  "runtime": "runtime",
+  "monitor": false,
+  "live_actions": false,
+  "dingtalk": false,
+  "console_stream": false,
+  "stream_replies": false,
+  "publish_pr": false,
+  "users": {},
+  "accounts": {"local-pc": {"env": "local", "sources": {}}}
+}

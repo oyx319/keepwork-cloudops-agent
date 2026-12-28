@@ -1,0 +1,59 @@
+# Include this file once inside http {}. Provision certificates separately.
+limit_req_zone $binary_remote_addr zone=console_login:2m rate=10r/m;
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @HOST@;
+    access_log off;
+    if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+    return 301 https://@HOST@$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name @HOST@;
+    ssl_certificate /etc/nginx/console-tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/console-tls/edge.key;
+    if ($ssl_server_name != @HOST@) { return 421; }
+    server_tokens off;
+    access_log off;
+    add_header Strict-Transport-Security "max-age=15552000" always;
+    client_max_body_size 128k;
+    client_body_buffer_size 128k;
+    client_body_timeout 15s;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 100s;
+    proxy_http_version 1.1;
+    proxy_set_header Host @HOST@;
+    proxy_set_header Connection "";
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header X-Forwarded-Port "";
+    proxy_ssl_protocols TLSv1.2 TLSv1.3;
+    proxy_ssl_name @HOST@;
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 2;
+    proxy_ssl_trusted_certificate /etc/nginx/console-tls/ca.crt;
+    proxy_ssl_certificate /etc/nginx/console-tls/client.crt;
+    proxy_ssl_certificate_key /etc/nginx/console-tls/client.key;
+    proxy_next_upstream off;
+    proxy_redirect off;
+    proxy_cache off;
+    proxy_max_temp_file_size 0;
+    if ($request_method !~ ^(GET|HEAD|POST)$) { return 405; }
+    location = /healthz { return 404; }
+    location = /local-probe.js { return 404; }
+    location ~ ^/auth/(login|activate)/?$ {
+        limit_req zone=console_login burst=6 nodelay;
+        limit_req_status 429;
+        proxy_pass https://@UPSTREAM@;
+    }
+    location / {
+        proxy_pass https://@UPSTREAM@;
+    }
+}

@@ -1,4 +1,4 @@
-"""Loopback-only management UI for the PC Compose profile."""
+"""Loopback UI by default, with a separate TLS-only isolated server profile."""
 
 import asyncio
 import time
@@ -17,7 +17,11 @@ from . import access, advisor, drafts, identity, lab, learning, proxy, robot, st
 
 ROOT = Path(__file__).parent
 MARKER = Path("runtime/simulate-until")
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+HOST = access.server_host()
+app.state.console_host = HOST
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=[HOST] if HOST else ["localhost", "127.0.0.1"]
+)
 app.mount("/ui", StaticFiles(directory=ROOT / "static"), name="ui")
 
 original_lifespan = app.router.lifespan_context
@@ -27,6 +31,11 @@ original_lifespan = app.router.lifespan_context
 async def pc_lifespan(application):
     # Verify the PC profile before starting any production background job.
     config = settings()
+    if HOST and (
+        any(config.get(k) for k in ("monitor", "console_stream", "stream_replies"))
+        or config["accounts"]["local-pc"].get("sources")
+    ):
+        raise ValueError("The HTTPS console must run without event workers and Stream")
     if set(config["accounts"]) != {"local-pc"} or any(
         config.get(k) for k in ("dingtalk", "live_actions", "publish_pr")
     ):
@@ -124,6 +133,7 @@ def local_status():
         ).fetchone()[0]
         drafts = db.execute("SELECT COUNT(*) FROM audit WHERE event='rsi_review'").fetchone()[0]
     return {
+        "server": bool(HOST),
         "now": int(time.time()),
         "last": app.state.last,
         "probe": dict(probe) if probe else None,

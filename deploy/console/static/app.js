@@ -552,10 +552,27 @@ function local() {
       !pc.active &&
       !pc.remaining &&
       pc.now - p.success < 60;
+  if (pc?.server) {
+    $("#local").innerHTML =
+      '<strong><i class="dot good"></i>运营后台已连接</strong><small>独立服务 · 仅管理后台</small>';
+    return;
+  }
   $("#local").innerHTML =
     `<strong><i class="dot ${ok ? "good" : "bad"}"></i>${!pc ? "本机未连接" : ok ? "本机巡检中" : pc.remaining ? "本机演练中" : "巡检待确认"} ${icon("chevron-right")}</strong><small>Docker · ${p ? "最近 " + time(p.checked).split(" ").at(-1) : "等待采样"}</small><svg class="pulse" viewBox="0 0 150 28" preserveAspectRatio="none"><path fill="none" stroke="${ok ? "#10b78b" : "#eb8b2c"}" stroke-width="1.6" stroke-linejoin="round" d="M0 17h20l5 -6 6 8 6 -4 6 2h13l5 -9 5 14 8 -20 7 24 6 -12 4 3h16l6 -5 5 7 7 -3 6 1H150"/></svg>`;
 }
 function pcPage() {
+  if (pc?.server)
+    return card(
+      "运营后台",
+      section(
+        fields({
+          部署方式: "独立 HTTPS 服务",
+          本机演练: "仅桌面版提供",
+          生产告警: "由独立监听器管理，本后台不启动监听",
+          云数据: "按账号配置和授权范围采集",
+        }),
+      ),
+    );
   if (!pc) return empty("暂未获取本机状态，请稍后刷新");
   const p = pc.probe;
   return (

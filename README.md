@@ -10,7 +10,7 @@
 
 三条路径可以分别部署，状态和凭据分开保存。图中箭头表示数据或指令的流向，不代表某个环境的启用状态。
 
-- **本机运营**　[PC 后台](docs/pc-console.md)与只读采集器通过 Unix 套接字通信。后台按角色、账号与模块筛选数据，支持跨区资源核对、双层预算和本机复核。空数据卷只运行本机探针。
+- **多云运营**　[PC 后台](docs/pc-console.md)和 [HTTPS 后台](docs/production-console.md)均通过 Unix 套接字访问只读采集器，按角色、账号与模块筛选数据。上图展示桌面版，服务端入口见[生产部署图](docs/production-console.md)。
 - **生产告警**　[独立监听器](docs/production-alerts.md)读取 Alertmanager 和可选的 Keep 快照，首次静默建档。对新增告警结合 Prometheus 复测和可选的 HolmesGPT 初判，用同一编号向钉钉群发送分析与结果。群回复不能触发操作。
 - **受控变更**　[独立服务](docs/operations.md)通过钉钉企业应用单聊核验身份。运维审批后按新增费用决定是否需要另一人加审。真实执行须显式启用，只能使用匹配的预案。本机复核不会授予执行权。
 
@@ -26,6 +26,18 @@
 | RSI 自我改进 | 已核验案例、技能模板、正反样本 | 生成脱敏草案，回放后交由维护者审核 |
 
 各模块依赖相应的数据源和权限。账单能证明发生过费用，资源是否仍在线还要查资源清单。探针恢复也只代表该目标通过复测。[查看完整证据要求与示例](docs/architecture.md#六大模块的证据要求)。
+
+## 生产环境部署后台
+
+使用[后台专用镜像](deploy/console.Dockerfile)部署 Web 和采集器。浏览器通过 HTTPS 访问网关，网关与源站使用双向 TLS。两个容器各有独立的数据卷和加密密钥。后台镜像不包含告警监听器，启用后台不会开启生产告警、钉钉订阅或变更执行。
+
+以下命令使用[合成示例](deploy/console.example.json)离线生成 Kubernetes 清单和 Nginx 站点配置，方便审阅。示例域名和地址不能用于上线。每次指定一个新目录。
+
+```sh
+python deploy/console_manifest.py --config deploy/console.example.json --out local/console-example
+```
+
+证书准备、网络限制、首次管理员激活、验收及回退见[生产后台部署手册](docs/production-console.md)。真实配置和渲染结果请保存在受限目录。GitHub Actions 只对专用镜像做隔离验证，不会自动部署到集群。
 
 ## 本机 Docker 体验
 
@@ -66,6 +78,7 @@ py -3.12 -m venv .venv
 ## 文档导航
 
 - [架构与数据流](docs/architecture.md) 说明运行边界、告警复测、预算审批、知识交接和源码入口。
+- [生产后台](docs/production-console.md) 和 [PC 后台](docs/pc-console.md) 分别说明 HTTPS 部署和本机使用。
 - [账号与模块授权](docs/console-access.md) 和 [凭据存储](docs/credential-storage.md) 说明权限及密钥如何隔离。
 - [生产告警监听](docs/production-alerts.md) 说明消息去重、恢复判定、投递与停用。
 - [平台接入与数据格式](docs/integrations.md) 列出各平台支持项、数据时效与缺口。
@@ -76,7 +89,7 @@ py -3.12 -m venv .venv
 ## 项目结构与扩展
 
 - `cloudops/providers` 将真实服务响应转为统一观测，`agents` 计算规则并更新事件。
-- `integrations` 包含钉钉 Stream、通知、模型和执行适配器。独立服务入口提供健康检查。`deploy/console` 提供限定本机使用的控制台与独立只读采集器。
+- `integrations` 包含钉钉 Stream、通知、模型和执行适配器。独立服务入口提供健康检查。`deploy/console` 提供桌面版与 HTTPS 版共用的控制台及独立只读采集器。
 - `policies` 校验账号和角色，`workflows` 以 SQLite 写事务预留预算并抢占执行权。
 - `cloudops/rsi` 生成审阅材料，`skills` 保存随版本生效的操作手册，`tests/replays` 保存回放样本。
 

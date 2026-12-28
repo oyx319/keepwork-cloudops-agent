@@ -57,6 +57,16 @@ jobs:
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
           docker run --network none --rm "$image" python -m cloudops demo
           python deploy/verify_image.py "$image"
+      - name: Verify the HTTPS console image without network or credentials
+        run: |
+          console="operations-console:$GITHUB_SHA"
+          docker build -f deploy/console.Dockerfile -t "$console" .
+          docker run --rm -i --read-only --network none --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid \
+            --tmpfs /app/runtime:rw,uid=10001,gid=10001,mode=0700 \
+            --tmpfs /app/vault-keys:rw,uid=10001,gid=10001,mode=0700 \
+            -e CLOUDOPS_CONSOLE_HOST=console.example.invalid \
+            --entrypoint python "$console" - < deploy/verify_console.py
       - name: Verify the isolated production alert worker without credentials
         run: |
           alerts="cloudops-production-alerts:$GITHUB_SHA"

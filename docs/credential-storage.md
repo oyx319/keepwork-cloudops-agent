@@ -6,6 +6,8 @@
 | --- | --- | --- | --- |
 | PC 采集器 | `identities/<账号标识>.json` | `collector-keys` | collector |
 | PC 控制台 | `private/models.json`、`private/dingtalk.json` | `console-keys` | cloudops |
+| HTTPS 采集器 | 独立采集卷内的 `identities/` | `collector-key` Secret | collector |
+| HTTPS 后台 | 独立后台卷内的 `private/` | `web-key` Secret | web |
 | 独立智能体 | `agent-private/variables.json` | `agent-keys` | 单独运行的 worker |
 
 表中的 `<账号标识>` 指采集器使用的内部标识。迁移时保留原文件名，避免影响解密。
@@ -14,7 +16,7 @@
 
 整个凭据文件使用 [cryptography 的 AESGCM](https://cryptography.io/en/latest/hazmat/primitives/aead/) 加密。每次写入产生新的 12 字节随机 nonce，认证数据绑定版本、服务角色和文件名。替换前会检查密文能否还原，写入同目录的私有临时文件，再原子替换并同步目录。文件权限为 0600。项目中的示例、构建镜像和 GitHub Actions 不需要真实凭据。
 
-**保护范围**包括静态文件中的访问标识、密钥和对应配置。账单、资源、预算、角色表、账号采集偏好、操作记录和 SQLite 数据库仍按原方式保存。请保护这些业务数据。服务运行时仍需解密，控制 Docker 或本机管理员账号的人可以接触这些数据。控制台只适用于受信任的本机回环网络。历史备份、磁盘空闲块、容器旧环境变量和用户另存的源文件不会自动擦除。
+**保护范围**包括静态文件中的访问标识、密钥和对应配置。账单、资源、预算、角色表、账号采集偏好、操作记录和 SQLite 数据库仍按原方式保存。请保护这些业务数据。服务运行时仍需解密，控制容器或宿主机的人员可以接触这些数据。PC 版仅适用于受信任的本机回环网络。HTTPS 版通过 `CLOUDOPS_KEY_FILE` 指定单独挂载的二进制密钥文件，部署前请核对[服务端存储与证书](production-console.md#2-准备密钥与证书)。历史备份、磁盘空闲块、容器旧环境变量和用户另存的源文件不会自动擦除。
 
 ## 现有 PC 升级
 

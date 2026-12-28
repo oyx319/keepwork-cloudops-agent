@@ -8,6 +8,7 @@
 !skills/**
 !deploy/
 !deploy/pc.example.json
+!deploy/console.server.json
 !deploy/console/
 !deploy/console/*.py
 !deploy/console/index.html
